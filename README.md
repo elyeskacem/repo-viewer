@@ -2,8 +2,8 @@
 
 A single-page web app that draws a git repository's history so it's easy to see how the project changed.
 
-- **Branch tree view (default):** the project on top, a box for each branch (the default branch outlined), and each branch's commits listed below it. Hover a commit to preview its file changes; click it for full details.
-- **Commit list view:** branches as coloured lanes with merge lines, a searchable commit list and a detail panel.
+- **Branch tree view (default):** the project centred on screen at the top, a box for each branch (the default branch outlined), and each branch's commits listed below it. Hover a commit to preview its file changes; click it for full details.
+- **Commit list panel:** opens docked at the bottom of the screen with the Show commit list button: branches as coloured lanes with merge lines, a searchable commit list and a detail panel.
 - **Themes:** White (default) and Ice.
 - **Filters:** search messages, files, authors or commit ids; filter by author, date or branch.
 - **Sort branches:** by latest or oldest change, newest or oldest created, name (A to Z or Z to A), or most commits.

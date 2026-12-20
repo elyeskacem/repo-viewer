@@ -158,7 +158,20 @@ pre.diff .p{background:light-dark(#dcf5e8,#0c3b2c)}pre.diff .m{background:light-
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:2px;background:var(--panel)}
 .seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:14px;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
+.dock{position:fixed;left:0;right:0;bottom:0;height:56vh;z-index:15;display:flex;flex-direction:column;background:var(--bg);border-top:2px solid var(--ink);box-shadow:0 -14px 40px rgba(10,20,40,.18);transform:translateY(105%);visibility:hidden}
+body[data-view=list] .dock{transform:none;visibility:visible}
+body[data-view=list]{padding-bottom:56vh}
+@media(prefers-reduced-motion:no-preference){.dock{transition:transform .22s ease,visibility .22s}}
+.dockbar{display:flex;align-items:center;gap:12px;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
+.dockbar h2{font-size:17px;flex:none}
+.dockbar .chips{flex:1;padding:4px 0}
+.dockbar .tog{flex:none}
+.dockx{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600}
+.dock .work{flex:1;min-height:0;padding-top:12px;padding-bottom:12px}
+.dock .listwrap{height:100%;overflow:auto}
+.dock .detail{position:static;max-height:100%;height:100%}
+.tbtn{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600;font-size:14px}
+.tbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .treev{padding-bottom:40px}
 .tbar{display:flex;gap:6px 18px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:14px;color:var(--mute)}
 .tscroll{overflow-x:auto;background-color:var(--canvas);background-image:radial-gradient(var(--line) 1.2px,transparent 1.4px);background-size:22px 22px;border:1px solid var(--line);border-radius:16px}
@@ -211,8 +224,10 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
 .mact{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:960px){
  .work{grid-template-columns:minmax(0,1fr)}
- .detail{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:72vh;border-radius:16px 16px 0 0;z-index:5;box-shadow:0 -10px 40px rgba(0,0,0,.25);padding-top:8px}
- .detail.open{display:block}
+ .dock .detail,.detail{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;max-height:72vh;border-radius:16px 16px 0 0;z-index:25;box-shadow:0 -10px 40px rgba(0,0,0,.25);padding-top:8px}
+ .dock .detail.open,.detail.open{display:block}
+ .dock{height:70vh}body[data-view=list]{padding-bottom:70vh}
+ .dockbar{flex-wrap:wrap}.dockbar .chips{flex:1 1 100%;order:3}
  .dclose{display:block;margin:0 0 6px auto;min-height:44px;padding:0 14px;border:0;background:none;font-weight:600;text-decoration:underline}
 }
 @media(max-width:640px){
@@ -243,7 +258,7 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
  .proj b{font-size:18px}
 }
 .meta2{display:contents}
-@media(max-width:640px){.meta2{display:flex;gap:8px;overflow:hidden;white-space:nowrap}}
+@media(max-width:640px){.meta2{display:flex;gap:6px;overflow:hidden;white-space:nowrap}.meta2 .when::before{content:"· "}}
 @media(prefers-reduced-motion:no-preference){.row{transition:background .12s}}
 </style>
 </head>
@@ -254,7 +269,7 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
     <p id="repo-line">See every branch, merge and change in a repository at a glance.</p>
   </div>
   <div class="tools">
-    <div class="seg" role="group" aria-label="View"><button type="button" id="v-tree" aria-pressed="true">Branch tree</button><button type="button" id="v-list" aria-pressed="false">Commit list</button></div>
+    <button type="button" class="tbtn" id="v-list" aria-pressed="false" aria-controls="dock">Show commit list</button>
     <div class="seg" role="group" aria-label="Colours"><button type="button" id="s-white" aria-pressed="true">White</button><button type="button" id="s-ice" aria-pressed="false">Ice</button></div>
     <button class="btn" id="load-btn" aria-expanded="false" aria-controls="loader">Load your repo</button>
   </div>
@@ -299,26 +314,26 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
   <div class="act"><div class="bars" id="bars" aria-label="Commits over time"></div><div class="actl" id="actl"></div></div>
 </section>
 
-<nav class="band lv" aria-label="Branches"><div class="chips" id="chips"></div></nav>
 
 <section class="band filters" id="filters" aria-label="Filters">
   <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off"><button type="button" class="btn ftog" id="ftog" aria-expanded="false" aria-controls="filters">Filters</button>
   <select id="au" aria-label="Author"><option value="">All authors</option></select>
   <label class="sortl" for="bsort">Sort branches<select id="bsort"><option value="default">Default branch first</option><option value="recent">Latest change first</option><option value="stale">Oldest change first</option><option value="newest">Newest created first</option><option value="oldest">Oldest created first</option><option value="name">Name, A to Z</option><option value="namez">Name, Z to A</option><option value="commits">Most commits first</option></select></label>
   <span class="dt"><input type="date" id="from" aria-label="From date"> to <input type="date" id="to" aria-label="To date"></span>
-  <label class="tog lv"><input type="checkbox" id="only"> Only matches</label>
   <button class="linkbtn" id="clear" type="button">Clear filters</button>
   <span class="count" id="count" role="status"></span>
 </section>
 
-<main class="band treev tv" aria-label="Branch tree">
-  <div class="tbar"><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
+<main class="band treev" aria-label="Branch tree">
+  <div class="tbar"><button type="button" class="tbtn" id="center">Center the project</button><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
   <div class="tscroll" id="tscroll"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div>
 </main>
 <div id="pop" role="tooltip"></div>
 <div id="modal" aria-hidden="true"><div class="mbox" role="dialog" aria-modal="true" aria-label="Commit details"><button type="button" class="mclose" id="mclose">Close</button><div id="mbody"></div></div></div>
 
-<main class="band work lv">
+<section class="dock" id="dock" aria-label="Commit list">
+<div class="dockbar"><h2>Commit list</h2><nav class="chips" id="chips" aria-label="Branches"></nav><label class="tog"><input type="checkbox" id="only"> Only matches</label><button type="button" class="dockx" id="dockx">Hide</button></div>
+<main class="band work">
   <div class="listwrap">
     <div class="listhead"><span>Commit</span><span>Author</span><span>When</span></div>
     <div class="list" id="list"><svg id="graph" aria-hidden="true"></svg><div id="ring"></div><div id="rows" role="listbox" aria-label="Commits"></div></div>
@@ -326,6 +341,7 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
   </div>
   <aside class="detail" id="detail" aria-label="Commit details"></aside>
 </main>
+</section>
 
 <script type="text/plain" id="sample-data">@@C 0695953109609505ab50b1b6c7045ce98c26a672
 5317ebe670db2aaebc1d496eb5d33493deefb3ed
@@ -4534,7 +4550,12 @@ function renderTree(){
   $('#tmlabel').textContent=merged?`Show ${merged} merged branch${merged===1?'':'es'}`:'No merged branches found';
   $('#tmerged').disabled=!merged;$('#tmerged').checked=T.merged&&!!merged;
   $('#tcols').innerHTML=treeOrder().map(({b,i})=>colHTML(b,i)).join('');
-  requestAnimationFrame(()=>{drawArrows();const sc=$('#tscroll'),d=$('#tcols .bbox.def');if(SORT!=='default'){sc.scrollLeft=0;}else if(d){const r=d.getBoundingClientRect(),s=sc.getBoundingClientRect();sc.scrollLeft+=r.left+r.width/2-(s.left+s.width/2);}});
+  requestAnimationFrame(()=>{drawArrows();centerProject(false);});
+}
+function centerProject(smooth){
+  const sc=$('#tscroll'),pj=$('#proj');
+  const x=pj.offsetLeft+pj.offsetWidth/2-sc.clientWidth/2;
+  sc.scrollTo({left:Math.max(0,x),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
 }
 function drawArrows(){
   const inner=$('#tinner'),svg=$('#tarrows');
@@ -4593,11 +4614,11 @@ function closeModal(){$('#modal').classList.remove('open');$('#modal').setAttrib
 function setView(v,push){
   if(v!=='tree'&&v!=='list')v='tree';
   document.body.dataset.view=v;
-  $('#v-tree').setAttribute('aria-pressed',String(v==='tree'));$('#v-list').setAttribute('aria-pressed',String(v==='list'));
+  const b=$('#v-list');b.setAttribute('aria-pressed',String(v==='list'));b.textContent=v==='list'?'Hide commit list':'Show commit list';
   try{localStorage.setItem('gbe-view',v);}catch(e){}
-  if(push&&location.hash!=='#'+v)location.hash=v;
+  if(push&&location.hash!=='#'+v)history.replaceState(null,'','#'+v);
   hidePop();
-  if(v==='tree')requestAnimationFrame(drawArrows);else placeRing();
+  requestAnimationFrame(drawArrows);if(v==='list'){placeRing();const r=$('#r'+S.sel);if(r)r.scrollIntoView({block:'center'});}
 }
 function setSkin(s){
   if(s!=='white'&&s!=='ice')s='white';
@@ -4765,7 +4786,7 @@ $('#detail').addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#modal').classList.contains('open')){closeModal();return;}
-  if(e.key==='Escape'){hidePop();}
+  if(e.key==='Escape'){hidePop();if(document.body.dataset.view==='list'&&!(innerWidth<=960&&$('#detail').classList.contains('open'))&&!e.target.closest('input,textarea,select')){setView('tree',true);return;}}
   if(document.body.dataset.view!=='list'||$('#modal').classList.contains('open'))return;
   if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
   const down=e.key==='ArrowDown'||e.key==='j',up=e.key==='ArrowUp'||e.key==='k';
@@ -4777,8 +4798,9 @@ document.addEventListener('keydown',e=>{
   if(i>=0&&i<S.commits.length)select(i,true);
 });
 
-$('#v-tree').addEventListener('click',()=>setView('tree',true));
-$('#v-list').addEventListener('click',()=>setView('list',true));
+$('#v-list').addEventListener('click',()=>setView(document.body.dataset.view==='list'?'tree':'list',true));
+$('#dockx').addEventListener('click',()=>setView('tree',true));
+$('#center').addEventListener('click',()=>centerProject(true));
 $('#s-white').addEventListener('click',()=>setSkin('white'));
 $('#s-ice').addEventListener('click',()=>setSkin('ice'));
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'||h==='list')setView(h,false);});
@@ -4832,7 +4854,7 @@ $('#dl').addEventListener('click',async e=>{
   }catch(er){msg.textContent=er?.code==='declined'?'The download was cancelled.':"The download didn't finish. Try again in a moment.";}
 });
 
-{let v=location.hash.slice(1),s='white';try{if(v!=='tree'&&v!=='list')v=localStorage.getItem('gbe-view')||'tree';s=localStorage.getItem('gbe-skin')||'white';}catch(e){if(v!=='list')v='tree';}setSkin(s);document.body.dataset.view=v==='list'?'list':'tree';setView(document.body.dataset.view,false);}
+{let v=location.hash.slice(1),s='white';try{s=localStorage.getItem('gbe-skin')||'white';}catch(e){}setSkin(s);document.body.dataset.view=v==='list'?'list':'tree';setView(document.body.dataset.view,false);}
 // start with the bundled sample
 const sample=$('#sample-data').textContent.replace(/<\\\//g,'</');
 build(parseLog(sample),{name:'expressjs/cors',sample:true,gh:{o:'expressjs',r:'cors',live:false}});

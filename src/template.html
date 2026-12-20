@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Git branch explorer</title>
-<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. Branches can be sorted by last change, creation date, name or number of commits. A second view shows the branches as coloured lanes with merge lines, beside a searchable commit list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
+<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. Branches can be sorted by last change, creation date, name or number of commits. The tree fills the screen and can be dragged with the mouse; an Explorer panel and a Commit list panel slide up from tabs at the bottom left. The commit list shows the branches as coloured lanes with merge lines, beside a searchable list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -158,18 +158,43 @@ pre.diff .p{background:light-dark(#dcf5e8,#0c3b2c)}pre.diff .m{background:light-
 .seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:2px;background:var(--panel)}
 .seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:14px;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-.dock{position:fixed;left:0;right:0;bottom:0;height:56vh;z-index:15;display:flex;flex-direction:column;background:var(--bg);border-top:2px solid var(--ink);box-shadow:0 -14px 40px rgba(10,20,40,.18);transform:translateY(105%);visibility:hidden}
-body[data-view=list] .dock{transform:none;visibility:visible}
-body[data-view=list]{padding-bottom:56vh}
-@media(prefers-reduced-motion:no-preference){.dock{transition:transform .22s ease,visibility .22s}}
-.dockbar{display:flex;align-items:center;gap:12px;padding:8px max(4vw,16px);border-bottom:1px solid var(--line)}
-.dockbar h2{font-size:17px;flex:none}
-.dockbar .chips{flex:1;padding:4px 0}
-.dockbar .tog{flex:none}
+
+html,body{height:100%;overflow:hidden}
+.canvas{position:fixed;inset:0}
+.canvas .tscroll{position:absolute;inset:0;overflow:auto;border:0;border-radius:0;background-attachment:local;cursor:grab;scrollbar-width:none;overscroll-behavior:contain}
+.canvas .tscroll::-webkit-scrollbar{display:none}
+.canvas .tscroll.grabbing{cursor:grabbing;user-select:none}
+.canvas .tscroll.grabbing .cc{cursor:grabbing}
+.canvas .tinner{padding:22vh 45vw 75vh;min-height:100%}
+.fab{position:fixed;top:16px;right:16px;z-index:5;min-height:40px;padding:0 16px;border-radius:999px;border:0;background:#0b0b0d;color:#fff;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
+.fab:hover{background:#26262b}
+.drawer{position:fixed;left:12px;right:12px;bottom:0;z-index:30;color-scheme:dark;
+ --bg:#0b0b0d;--ink:#ffffff;--mute:#a6a6ad;--panel:#16161a;--line:#2c2c33;--hover:#1f1f25;--sel:#3d1a30;--add:#3ccf8e;--del:#ff6b81;--canvas:#16161a;
+ background:#0b0b0d;color:#fff;border-radius:18px 18px 0 0;transform:translateY(100%)}
+.drawer.open{transform:none;box-shadow:0 -12px 40px rgba(0,0,0,.28)}
+@media(prefers-reduced-motion:no-preference){.drawer{transition:transform .32s cubic-bezier(.2,.8,.2,1)}}
+.dtabs{position:absolute;left:0;bottom:100%;display:flex;gap:6px;padding:0 0 0 4px}
+.dtabs button{min-height:42px;padding:0 18px;border:0;border-radius:14px 14px 0 0;background:#0b0b0d;color:#c9c9cf;font-weight:600;font-size:14px;box-shadow:0 -6px 18px rgba(0,0,0,.18)}
+.dtabs button:hover{color:#fff}
+.dtabs button[aria-selected=true]{color:#fff;box-shadow:inset 0 3px 0 var(--pink),0 -6px 18px rgba(0,0,0,.18)}
+.dpane{max-height:min(72vh,720px);overflow:auto;border-radius:18px 18px 0 0}
+.drawer[data-pane=explorer] #p-list,.drawer[data-pane=list] #p-exp{display:none}
+#p-exp{padding-bottom:16px}
+#p-exp .top{padding-top:18px}
+#p-exp .tbar{margin:0;padding-top:4px}
+#p-list{height:min(62vh,640px);display:flex;flex-direction:column}
+#p-list .dockbar{display:flex;align-items:center;gap:12px;padding:10px max(3vw,16px);border-bottom:1px solid var(--line)}
+#p-list .dockbar .chips{flex:1;padding:4px 0}
+#p-list .work{flex:1;min-height:0;padding-top:12px;padding-bottom:12px}
+#p-list .listwrap{height:100%;overflow:auto}
+#p-list .detail{position:static;max-height:100%;height:100%}
 .dockx{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600}
-.dock .work{flex:1;min-height:0;padding-top:12px;padding-bottom:12px}
-.dock .listwrap{height:100%;overflow:auto}
-.dock .detail{position:static;max-height:100%;height:100%}
+.drawer .btn,.drawer .tbtn,.drawer textarea,.drawer input,.drawer select,.drawer .chip,.drawer .listwrap,.drawer .detail,.drawer .seg{border-radius:12px}
+.drawer .primary{background:#fff;color:#0b0b0d;border-color:#fff}
+.drawer .primary:hover{background:var(--pink);border-color:var(--pink);color:#fff}
+.drawer .loader{background:#121216;border-radius:14px;margin:0 max(4vw,16px) 12px;border:1px solid var(--line)}
+.drawer .seg button[aria-pressed=true]{background:#fff;color:#0b0b0d}
+.drawer .tabs button[aria-selected=true]{background:#fff;color:#0b0b0d;border-color:#fff}
 .tbtn{min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600;font-size:14px}
 .tbtn[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .treev{padding-bottom:40px}
@@ -206,7 +231,7 @@ body[data-view=list]{padding-bottom:56vh}
 .cmore{min-height:40px;border:1.5px dashed var(--line);border-radius:10px;background:transparent;font-weight:600;font-size:13px;color:var(--mute)}
 .cmore:hover{border-color:var(--c);color:var(--ink)}
 .tnote{font-size:13px;color:var(--mute);margin:0;padding:12px 0 0 22px}
-#pop{position:fixed;z-index:20;width:330px;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(10,20,40,.24);padding:14px 16px;pointer-events:none;display:none}
+#pop{position:fixed;z-index:40;width:330px;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(10,20,40,.24);padding:14px 16px;pointer-events:none;display:none}
 #pop.on{display:block}
 .ph{display:flex;gap:10px;align-items:center}
 .ph .av{width:36px;height:36px;font-size:13px}
@@ -215,7 +240,7 @@ body[data-view=list]{padding-bottom:56vh}
 .ps{margin:10px 0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .pfoot{margin:8px 0 0;font-size:12px;color:var(--mute)}
 .pmore{font-size:12px;color:var(--mute);padding-top:6px}
-#modal{position:fixed;inset:0;z-index:30;background:rgba(8,16,28,.5);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto}
+#modal{position:fixed;inset:0;z-index:50;background:rgba(8,16,28,.5);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto}
 #modal.open{display:flex}
 .mbox{position:relative;width:min(720px,100%);background:var(--panel);color:var(--ink);border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
 .mclose{position:absolute;top:12px;right:12px;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600}
@@ -224,10 +249,11 @@ body[data-view=list]{padding-bottom:56vh}
 .mact{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:960px){
  .work{grid-template-columns:minmax(0,1fr)}
- .dock .detail,.detail{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;max-height:72vh;border-radius:16px 16px 0 0;z-index:25;box-shadow:0 -10px 40px rgba(0,0,0,.25);padding-top:8px}
- .dock .detail.open,.detail.open{display:block}
- .dock{height:70vh}body[data-view=list]{padding-bottom:70vh}
- .dockbar{flex-wrap:wrap}.dockbar .chips{flex:1 1 100%;order:3}
+ #p-list .detail,.detail{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;height:auto;max-height:72vh;border-radius:16px 16px 0 0;z-index:25;box-shadow:0 -10px 40px rgba(0,0,0,.25);padding-top:8px}
+ #p-list .detail.open,.detail.open{display:block}
+ .drawer{left:0;right:0}
+ #p-list .dockbar{flex-wrap:wrap}#p-list .dockbar .chips{flex:1 1 100%;order:3}
+ #p-list{height:72vh}
  .dclose{display:block;margin:0 0 6px auto;min-height:44px;padding:0 14px;border:0;background:none;font-weight:600;text-decoration:underline}
 }
 @media(max-width:640px){
@@ -263,18 +289,27 @@ body[data-view=list]{padding-bottom:56vh}
 </style>
 </head>
 <body>
+<main class="canvas" aria-label="Branch tree">
+<div class="tscroll" id="tscroll"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div>
+<button type="button" class="fab" id="center2" title="Center the project">Center</button>
+</main>
+
+<div class="drawer" id="drawer" data-pane="explorer">
+  <div class="dtabs" role="tablist" aria-label="Panels">
+    <button type="button" role="tab" id="t-exp" aria-selected="false" aria-controls="p-exp">Explorer</button>
+    <button type="button" role="tab" id="t-list" aria-selected="false" aria-controls="p-list">Commit list</button>
+  </div>
+  <section class="dpane" id="p-exp" role="tabpanel" aria-label="Explorer">
 <header class="band top">
   <div>
     <h1>Git branch explorer</h1>
     <p id="repo-line">See every branch, merge and change in a repository at a glance.</p>
   </div>
   <div class="tools">
-    <button type="button" class="tbtn" id="v-list" aria-pressed="false" aria-controls="dock">Show commit list</button>
     <div class="seg" role="group" aria-label="Colours"><button type="button" id="s-white" aria-pressed="true">White</button><button type="button" id="s-ice" aria-pressed="false">Ice</button></div>
     <button class="btn" id="load-btn" aria-expanded="false" aria-controls="loader">Load your repo</button>
   </div>
 </header>
-
 <section class="band loader" id="loader" hidden>
   <div class="tabs" role="tablist">
     <button role="tab" id="tab-local" aria-selected="true" aria-controls="pane-local">From your computer</button>
@@ -308,13 +343,10 @@ body[data-view=list]{padding-bottom:56vh}
   </div>
   <p class="err" id="load-err" role="alert"></p>
 </section>
-
 <section class="band stats" aria-label="Summary">
   <div class="figs" id="figs"></div>
   <div class="act"><div class="bars" id="bars" aria-label="Commits over time"></div><div class="actl" id="actl"></div></div>
 </section>
-
-
 <section class="band filters" id="filters" aria-label="Filters">
   <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off"><button type="button" class="btn ftog" id="ftog" aria-expanded="false" aria-controls="filters">Filters</button>
   <select id="au" aria-label="Author"><option value="">All authors</option></select>
@@ -323,16 +355,10 @@ body[data-view=list]{padding-bottom:56vh}
   <button class="linkbtn" id="clear" type="button">Clear filters</button>
   <span class="count" id="count" role="status"></span>
 </section>
-
-<main class="band treev" aria-label="Branch tree">
-  <div class="tbar"><button type="button" class="tbtn" id="center">Center the project</button><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
-  <div class="tscroll" id="tscroll"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div>
-</main>
-<div id="pop" role="tooltip"></div>
-<div id="modal" aria-hidden="true"><div class="mbox" role="dialog" aria-modal="true" aria-label="Commit details"><button type="button" class="mclose" id="mclose">Close</button><div id="mbody"></div></div></div>
-
-<section class="dock" id="dock" aria-label="Commit list">
-<div class="dockbar"><h2>Commit list</h2><nav class="chips" id="chips" aria-label="Branches"></nav><label class="tog"><input type="checkbox" id="only"> Only matches</label><button type="button" class="dockx" id="dockx">Hide</button></div>
+<div class="tbar band"><button type="button" class="tbtn" id="center">Center the project</button><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
+  </section>
+  <section class="dpane" id="p-list" role="tabpanel" aria-label="Commit list">
+<div class="dockbar"><nav class="chips" id="chips" aria-label="Branches"></nav><label class="tog"><input type="checkbox" id="only"> Only matches</label><button type="button" class="dockx" id="dockx">Hide</button></div>
 <main class="band work">
   <div class="listwrap">
     <div class="listhead"><span>Commit</span><span>Author</span><span>When</span></div>
@@ -341,7 +367,10 @@ body[data-view=list]{padding-bottom:56vh}
   </div>
   <aside class="detail" id="detail" aria-label="Commit details"></aside>
 </main>
-</section>
+  </section>
+</div>
+<div id="pop" role="tooltip"></div>
+<div id="modal" aria-hidden="true"><div class="mbox" role="dialog" aria-modal="true" aria-label="Commit details"><button type="button" class="mclose" id="mclose">Close</button><div id="mbody"></div></div></div>
 
 <script type="text/plain" id="sample-data">__SAMPLE__</script>
 <script>
@@ -726,8 +755,8 @@ function renderTree(){
 }
 function centerProject(smooth){
   const sc=$('#tscroll'),pj=$('#proj');
-  const x=pj.offsetLeft+pj.offsetWidth/2-sc.clientWidth/2;
-  sc.scrollTo({left:Math.max(0,x),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
+  const x=pj.offsetLeft+pj.offsetWidth/2-sc.clientWidth/2,y=pj.offsetTop-sc.clientHeight*0.2;
+  sc.scrollTo({left:Math.max(0,x),top:Math.max(0,y),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
 }
 function drawArrows(){
   const inner=$('#tinner'),svg=$('#tarrows');
@@ -785,9 +814,12 @@ function openModal(c){
 }
 function closeModal(){$('#modal').classList.remove('open');$('#modal').setAttribute('aria-hidden','true');if(lastFocus&&lastFocus.isConnected)lastFocus.focus();}
 function setView(v,push){
-  if(v!=='tree'&&v!=='list')v='tree';
+  if(v!=='tree'&&v!=='list'&&v!=='explorer')v='tree';
   document.body.dataset.view=v;
-  const b=$('#v-list');b.setAttribute('aria-pressed',String(v==='list'));b.textContent=v==='list'?'Hide commit list':'Show commit list';
+  const d=$('#drawer');
+  if(v!=='tree')d.dataset.pane=v;
+  d.classList.toggle('open',v!=='tree');
+  $('#t-exp').setAttribute('aria-selected',String(v==='explorer'));$('#t-list').setAttribute('aria-selected',String(v==='list'));
   try{localStorage.setItem('gbe-view',v);}catch(e){}
   if(push&&location.hash!=='#'+v)history.replaceState(null,'','#'+v);
   hidePop();
@@ -959,7 +991,7 @@ $('#detail').addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#modal').classList.contains('open')){closeModal();return;}
-  if(e.key==='Escape'){hidePop();if(document.body.dataset.view==='list'&&!(innerWidth<=960&&$('#detail').classList.contains('open'))&&!e.target.closest('input,textarea,select')){setView('tree',true);return;}}
+  if(e.key==='Escape'){hidePop();if(document.body.dataset.view!=='tree'&&!(innerWidth<=960&&$('#detail').classList.contains('open'))&&!e.target.closest('input,textarea,select')){setView('tree',true);return;}}
   if(document.body.dataset.view!=='list'||$('#modal').classList.contains('open'))return;
   if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
   const down=e.key==='ArrowDown'||e.key==='j',up=e.key==='ArrowUp'||e.key==='k';
@@ -971,21 +1003,40 @@ document.addEventListener('keydown',e=>{
   if(i>=0&&i<S.commits.length)select(i,true);
 });
 
-$('#v-list').addEventListener('click',()=>setView(document.body.dataset.view==='list'?'tree':'list',true));
+$('#t-exp').addEventListener('click',()=>setView(document.body.dataset.view==='explorer'?'tree':'explorer',true));
+$('#t-list').addEventListener('click',()=>setView(document.body.dataset.view==='list'?'tree':'list',true));
+$('#center2').addEventListener('click',()=>centerProject(true));
+{
+  const sc=$('#tscroll');let drag=null;S.dragMoved=false;
+  sc.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.pointerType==='touch'||e.target.closest('a,input,select,label,textarea,.cmore'))return;
+    drag={x:e.clientX,y:e.clientY,l:sc.scrollLeft,t:sc.scrollTop};S.dragMoved=false;
+  });
+  addEventListener('pointermove',e=>{
+    if(!drag)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(!S.dragMoved&&Math.abs(dx)+Math.abs(dy)<4)return;
+    if(!S.dragMoved){S.dragMoved=true;sc.classList.add('grabbing');hidePop();}
+    sc.scrollLeft=drag.l-dx;sc.scrollTop=drag.t-dy;
+  });
+  const end=()=>{if(!drag)return;drag=null;sc.classList.remove('grabbing');setTimeout(()=>{S.dragMoved=false;},0);};
+  addEventListener('pointerup',end);addEventListener('pointercancel',end);
+  sc.addEventListener('dblclick',e=>{if(!e.target.closest('.cc,.bbox,.proj'))centerProject(true);});
+}
 $('#dockx').addEventListener('click',()=>setView('tree',true));
 $('#center').addEventListener('click',()=>centerProject(true));
 $('#s-white').addEventListener('click',()=>setSkin('white'));
 $('#s-ice').addEventListener('click',()=>setSkin('ice'));
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'||h==='list')setView(h,false);});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'||h==='list'||h==='explorer')setView(h,false);});
 $('#bsort').addEventListener('change',e=>{SORT=e.target.value;try{localStorage.setItem('gbe-sort',SORT);}catch(er){}renderTree();renderChips();});
 try{const s0=localStorage.getItem('gbe-sort');if(s0&&$('#bsort').querySelector(`option[value="${s0}"]`)){SORT=s0;$('#bsort').value=s0;}}catch(er){}
 $('#tmerged').addEventListener('change',e=>{T.merged=e.target.checked;renderTree();});
 $('#tcols').addEventListener('click',e=>{
   const m=e.target.closest('.cmore');if(m){const i=+m.dataset.more;T.lim[i]=(T.lim[i]||20)+20;const col=m.closest('.tcol');col.outerHTML=colHTML(S.branches[i],i);requestAnimationFrame(drawArrows);return;}
-  const cc=e.target.closest('.cc');if(cc){const c=S.commits[+cc.dataset.i];select(c.row,false);openModal(c);}
+  const cc=e.target.closest('.cc');if(cc){if(S.dragMoved)return;const c=S.commits[+cc.dataset.i];select(c.row,false);openModal(c);}
 });
 $('#tcols').addEventListener('mouseover',e=>{
-  if(!fine.matches)return;
+  if(!fine.matches||$('#tscroll').classList.contains('grabbing'))return;
   const cc=e.target.closest('.cc');if(!cc||cc===popEl)return;
   popEl=cc;clearTimeout(popT);popT=setTimeout(()=>{if(popEl===cc)showPop(cc);},140);
 });
@@ -1027,7 +1078,7 @@ $('#dl').addEventListener('click',async e=>{
   }catch(er){msg.textContent=er?.code==='declined'?'The download was cancelled.':"The download didn't finish. Try again in a moment.";}
 });
 
-{let v=location.hash.slice(1),s='white';try{s=localStorage.getItem('gbe-skin')||'white';}catch(e){}setSkin(s);document.body.dataset.view=v==='list'?'list':'tree';setView(document.body.dataset.view,false);}
+{let v=location.hash.slice(1),s='white';try{s=localStorage.getItem('gbe-skin')||'white';}catch(e){}setSkin(s);setView(v==='list'||v==='explorer'?v:'tree',false);}
 // start with the bundled sample
 const sample=$('#sample-data').textContent.replace(/<\\\//g,'</');
 build(parseLog(sample),{name:'expressjs/cors',sample:true,gh:{o:'expressjs',r:'cors',live:false}});

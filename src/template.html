@@ -548,7 +548,7 @@ function renderAll(){
 function renderStats(){
   const C=S.commits,live=S.branches.filter(b=>b.kind==='ref'||b.kind==='ptr').length,merged=S.branches.filter(b=>b.kind==='merged').length;
   const ts=C.map(c=>c.t).filter(Boolean),t0=Math.min(...ts),t1=Math.max(...ts);
-  const figs=[[C.length.toLocaleString(),'commits'],[live,'branches'],[merged,'merged branches'],[S.authors.size,'contributors']];
+  const figs=[[C.length.toLocaleString(),C.length===1?'commit':'commits'],[live,live===1?'branch':'branches'],[merged,merged===1?'merged branch':'merged branches'],[S.authors.size,S.authors.size===1?'contributor':'contributors']];
   $('#figs').innerHTML=figs.map(([v,l])=>`<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   // activity buckets
   if(!ts.length){$('#bars').innerHTML='';$('#actl').innerHTML='';return;}
@@ -718,7 +718,7 @@ function colHTML(b,i){
 }
 function renderTree(){
   const live=S.branches.filter(b=>b.kind==='ref'||b.kind==='ptr').length,merged=S.branches.filter(b=>b.kind==='merged').length;
-  $('#proj').innerHTML=`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="25" rx="5" fill="var(--pink)"/><path d="M3 14a5 5 0 0 1 5-5h9l4 4h11a5 5 0 0 1 5 5" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="14" cy="22" r="3" fill="#fff"/><circle cx="26" cy="22" r="3" fill="#fff"/><path d="M17 22h6" stroke="#fff" stroke-width="2.5"/></svg><div><b>${esc(S.name||'Your repository')}</b><span>${live} branch${live===1?'':'es'} · ${S.commits.length.toLocaleString()} commits · ${S.authors.size} contributors</span></div>`;
+  $('#proj').innerHTML=`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="25" rx="5" fill="var(--pink)"/><path d="M3 14a5 5 0 0 1 5-5h9l4 4h11a5 5 0 0 1 5 5" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="14" cy="22" r="3" fill="#fff"/><circle cx="26" cy="22" r="3" fill="#fff"/><path d="M17 22h6" stroke="#fff" stroke-width="2.5"/></svg><div><b>${esc(S.name||'Your repository')}</b><span>${live} branch${live===1?'':'es'} · ${S.commits.length.toLocaleString()} commits · ${S.authors.size} contributor${S.authors.size===1?'':'s'}</span></div>`;
   $('#tmlabel').textContent=merged?`Show ${merged} merged branch${merged===1?'':'es'}`:'No merged branches found';
   $('#tmerged').disabled=!merged;$('#tmerged').checked=T.merged&&!!merged;
   $('#tcols').innerHTML=treeOrder().map(({b,i})=>colHTML(b,i)).join('');
@@ -733,6 +733,7 @@ function drawArrows(){
   const inner=$('#tinner'),svg=$('#tarrows');
   if(!inner.offsetParent)return;
   const ir=inner.getBoundingClientRect(),pr=$('#proj').getBoundingClientRect();
+  svg.setAttribute('width',0);svg.setAttribute('height',0);
   const W=inner.scrollWidth,H=inner.scrollHeight;
   svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   const x0=pr.left-ir.left,x1=pr.right-ir.left,cx=(x0+x1)/2,by=pr.bottom-ir.top,my=pr.top-ir.top+pr.height/2;
@@ -880,7 +881,7 @@ async function loadFiles(c){
   if(c.loading)return;c.loading=true;
   try{
     const j=await gh(`/repos/${encodeURIComponent(S.gh.o)}/${encodeURIComponent(S.gh.r)}/commits/${c.h}`);
-    c.files=(j.files||[]).map(f=>({f:f.previous_filename&&f.status==='renamed'?`${f.previous_filename} → ${f.filename}`:f.filename,a:f.additions,d:f.deletions,patch:f.patch||''}));
+    c.files=(j.files||[]).map(f=>({f:f.previous_filename&&f.status==='renamed'?`${f.previous_filename} → ${f.filename}`:f.filename,a:!f.patch&&!f.additions&&!f.deletions&&f.status!=='removed'&&f.status!=='added'?null:f.additions,d:f.deletions,patch:f.patch||''}));
   }catch(e){c.loadErr=e.rate?rateMsg(e.rate):e.blocked?"The changed files can't be loaded in this viewer.":"The changed files didn't load: "+e.message;}
   c.loading=false;
   refreshFiles(c);

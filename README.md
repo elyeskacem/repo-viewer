@@ -23,3 +23,10 @@ git log --all --date-order --numstat --format="@@C %H%n%P%n%an%n%ae%n%aI%n%D%n%s
 - `src/template.html`: the page source, with a `__SAMPLE__` placeholder.
 - `src/sample-expressjs-cors.txt`: the bundled sample history (public repo expressjs/cors, author emails removed).
 - `scripts/build.py`: rebuilds `index.html` from the two files above (`python3 scripts/build.py`).
+
+## Screenshots
+
+![Branch tree](docs/screenshots/1-branch-tree.png)
+![Hover preview](docs/screenshots/2-hover-preview.png)
+![Details window](docs/screenshots/3-details-window.png)
+![Commit list](docs/screenshots/4-commit-list.png)

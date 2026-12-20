@@ -69,7 +69,8 @@ details.opt summary{cursor:pointer;font-weight:600;min-height:32px}
 .fig span{font-size:13px;color:var(--mute)}
 .act{display:flex;flex-direction:column;gap:4px}
 .bars{display:flex;align-items:flex-end;gap:2px;height:52px}
-.bars button{flex:1;min-width:2px;padding:0;border:0;border-radius:2px 2px 0 0;background:var(--ink);opacity:.55;height:var(--h)}
+.ftog{display:none}
+.bars button{flex:1;min-width:0;padding:0;border:0;border-radius:2px 2px 0 0;background:var(--ink);opacity:.55;height:var(--h)}
 .bars button:hover{opacity:1}
 .bars button.on{background:var(--pink);opacity:1}
 .bars button.zero{height:2px;opacity:.2}
@@ -195,7 +196,7 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
 .ph{display:flex;gap:10px;align-items:center}
 .ph .av{width:36px;height:36px;font-size:13px}
 .ph b{display:block;font-size:14px}
-.ph span{font-size:12px;color:var(--mute)}
+.ph div span{font-size:12px;color:var(--mute)}
 .ps{margin:10px 0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
 .pfoot{margin:8px 0 0;font-size:12px;color:var(--mute)}
 .pmore{font-size:12px;color:var(--mute);padding-top:6px}
@@ -220,6 +221,23 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
  .stats{grid-template-columns:minmax(0,1fr)}
  .fig b{font-size:22px}
  .count{margin-left:0;width:100%}
+ .top{padding-top:16px}
+ .tools{gap:8px}
+ .seg button{min-height:40px;padding:0 12px}
+ .tools .btn{min-height:44px;padding:0 14px}
+ .figs{gap:16px;flex-wrap:nowrap}
+ .fig b{font-size:20px}.fig span{font-size:12px}
+ .bars{height:34px;gap:1px}
+ .actl span:nth-child(2){display:none}
+ .ftog{display:block;min-height:44px}
+ .filters input[type=search]{flex:1 1 0}
+ .filters .dt,.filters select,.filters #clear,.filters .count{display:none}
+ .filters.open .dt,.filters.open select,.filters.open #clear,.filters.open .count{display:flex}
+ .filters.open select{display:block;flex:1 1 100%}
+ .tbar{font-size:13px}
+ .tinner{padding:20px 14px 26px}
+ .proj{padding:12px 16px;margin-bottom:60px}
+ .proj b{font-size:18px}
 }
 .meta2{display:contents}
 @media(max-width:640px){.meta2{display:flex;gap:8px;overflow:hidden;white-space:nowrap}}
@@ -280,8 +298,8 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
 
 <nav class="band lv" aria-label="Branches"><div class="chips" id="chips"></div></nav>
 
-<section class="band filters" aria-label="Filters">
-  <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off">
+<section class="band filters" id="filters" aria-label="Filters">
+  <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off"><button type="button" class="btn ftog" id="ftog" aria-expanded="false" aria-controls="filters">Filters</button>
   <select id="au" aria-label="Author"><option value="">All authors</option></select>
   <span class="dt"><input type="date" id="from" aria-label="From date"> to <input type="date" id="to" aria-label="To date"></span>
   <label class="tog lv"><input type="checkbox" id="only"> Only matches</label>
@@ -4311,7 +4329,7 @@ function drawGraph(){
     d+=merge?`<circle cx="${x1}" cy="${y1}" r="4.5" fill="var(--panel)" stroke="${b.color}" stroke-width="2.5" class="${dim?'d':''}"/>`
             :`<circle cx="${x1}" cy="${y1}" r="${tip?6.5:5}" fill="${b.color}" stroke="var(--panel)" stroke-width="2" class="${dim?'d':''}"/>`;
   }
-  svg.innerHTML=`<style>path{fill:none;stroke-width:2.2;stroke-linecap:round}.d{opacity:.22}</style><g>${e}</g><g>${d}</g>`;
+  svg.innerHTML=`<style>#graph path{fill:none;stroke-width:2.2;stroke-linecap:round}#graph .d{opacity:.22}</style><g>${e}</g><g>${d}</g>`;
 }
 
 function rowHTML(c){
@@ -4566,7 +4584,7 @@ function setView(v,push){
   try{localStorage.setItem('gbe-view',v);}catch(e){}
   if(push&&location.hash!=='#'+v)location.hash=v;
   hidePop();
-  if(v==='tree')requestAnimationFrame(drawArrows);else{placeRing();$('#r'+S.sel)?.scrollIntoView({block:'nearest'});}
+  if(v==='tree')requestAnimationFrame(drawArrows);else placeRing();
 }
 function setSkin(s){
   if(s!=='white'&&s!=='ice')s='white';
@@ -4712,6 +4730,7 @@ $('#au').addEventListener('change',e=>{F.au=e.target.value;applyFilters();});
 $('#from').addEventListener('change',e=>{F.from=e.target.value;applyFilters();});
 $('#to').addEventListener('change',e=>{F.to=e.target.value;applyFilters();});
 $('#only').addEventListener('change',e=>{F.only=e.target.checked;applyFilters();if(S.sel>=0)$('#r'+S.sel)?.scrollIntoView({block:'nearest'});});
+$('#ftog').addEventListener('click',e=>{const o=$('#filters').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',String(o));});
 $('#clear').addEventListener('click',()=>{F={q:'',br:-1,au:'',from:'',to:'',only:false};syncInputs();applyFilters();});
 $('#chips').addEventListener('click',e=>{
   const b=e.target.closest('.chip');if(!b)return;
@@ -4753,7 +4772,7 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'|
 $('#tmerged').addEventListener('change',e=>{T.merged=e.target.checked;renderTree();});
 $('#tcols').addEventListener('click',e=>{
   const m=e.target.closest('.cmore');if(m){const i=+m.dataset.more;T.lim[i]=(T.lim[i]||20)+20;const col=m.closest('.tcol');col.outerHTML=colHTML(S.branches[i],i);requestAnimationFrame(drawArrows);return;}
-  const cc=e.target.closest('.cc');if(cc){const c=S.commits[+cc.dataset.i];S.sel=c.row;openModal(c);}
+  const cc=e.target.closest('.cc');if(cc){const c=S.commits[+cc.dataset.i];select(c.row,false);openModal(c);}
 });
 $('#tcols').addEventListener('mouseover',e=>{
   if(!fine.matches)return;

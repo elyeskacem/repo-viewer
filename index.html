@@ -4870,8 +4870,26 @@ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawOutline);
   try{const h0=+localStorage.getItem('gbe-dh');if(h0)setH(h0);}catch(e){}
   const start=e=>{if(e.button>0)return;const pane=d.querySelector('.dpane:not([style*="display: none"])');const cur=[...d.querySelectorAll('.dpane')].find(x=>x.offsetParent);rs={y:e.clientY,h:(cur||pane).getBoundingClientRect().height,moved:false};grip.classList.add('on');e.preventDefault();};
   grip.addEventListener('pointerdown',start);$('#redge').addEventListener('pointerdown',start);
-  addEventListener('pointermove',e=>{if(!rs)return;rs.moved=true;rs.last=setH(rs.h+(rs.y-e.clientY));});
-  addEventListener('pointerup',()=>{if(!rs)return;if(rs.moved&&rs.last){try{localStorage.setItem('gbe-dh',rs.last);}catch(e){}}rs=null;grip.classList.remove('on');});
+  const MIN=160,CLOSE=110;
+  addEventListener('pointermove',e=>{
+    if(!rs)return;rs.moved=true;
+    const raw=rs.h+(rs.y-e.clientY);rs.raw=raw;
+    if(raw>=MIN){d.style.transition='';d.style.transform='';rs.last=setH(raw);}
+    else{setH(MIN);d.style.transition='none';d.style.transform=`translateY(${Math.min(MIN+40,MIN-raw)}px)`;}
+  });
+  addEventListener('pointerup',()=>{
+    if(!rs)return;const s=rs;rs=null;grip.classList.remove('on');
+    if(s.moved&&s.raw<MIN){
+      d.style.transition='';void d.offsetHeight;d.style.transform='';
+      if(s.raw<CLOSE){
+        const keep=s.h;setView('tree',true);
+        setTimeout(()=>{if(!d.classList.contains('open'))setH(keep);},400);
+        return;
+      }
+      s.last=MIN;
+    }
+    if(s.moved&&s.last){try{localStorage.setItem('gbe-dh',s.last);}catch(e){}}
+  });
   grip.addEventListener('dblclick',()=>{d.classList.remove('sized');d.style.removeProperty('--dh');try{localStorage.removeItem('gbe-dh');}catch(e){}});
   grip.addEventListener('keydown',e=>{if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;e.preventDefault();const cur=[...d.querySelectorAll('.dpane')].find(x=>x.offsetParent);const h=setH(cur.getBoundingClientRect().height+(e.key==='ArrowUp'?40:-40));try{localStorage.setItem('gbe-dh',h);}catch(er){}});
 }

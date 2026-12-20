@@ -5,7 +5,7 @@ A single-page web app that draws a git repository's history so it's easy to see 
 **Live demo:** https://elyeskacem.github.io/repo-viewer/ (opens on a sample, the public expressjs/cors repo).
 
 - **Full-screen branch tree:** the project centred at the top, a box for each branch (the default branch outlined) and each branch's commits listed below it. Drag with the mouse to move around, and double-click the background or press Center to come back. Hover a commit to preview its file changes; click it for full details.
-- **Bottom panels:** tabs at the bottom left slide up two white panels with a black border; drag the Resize handle or the top edge to change their height (double-click the handle to reset). Explorer holds the repo name, loading, stats, filters and branch sorting. Commit list shows branches as coloured lanes with merge lines, a searchable commit list and a detail panel. Both are hidden by default.
+- **Bottom panels:** tabs at the bottom left slide up two white panels with a black border; drag the Resize handle or the top edge to change their height (double-click the handle to reset). Dragging a panel below its minimum height closes it back to the tabs. Explorer holds the repo name, loading, stats, filters and branch sorting. Commit list shows branches as coloured lanes with merge lines, a searchable commit list and a detail panel. Both are hidden by default.
 - **Themes:** White (default) and Ice.
 - **Filters:** search messages, files, authors or commit ids; filter by author, date or branch.
 - **Sort branches:** by latest or oldest change, newest or oldest created, name (A to Z or Z to A), or most commits.

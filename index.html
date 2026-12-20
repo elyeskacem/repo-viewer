@@ -1,0 +1,4810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git branch explorer</title>
+<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. A second view shows the branches as coloured lanes with merge lines, beside a searchable commit list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--mute:light-dark(#43626d,#93b6c3);
+--panel:light-dark(#ffffff,#0a2f3e);--line:light-dark(#bfdde7,#1b4a5b);--hover:light-dark(#f0f9fc,#0e3a4c);
+--sel:light-dark(#ffe6ef,#3b1832);--pink:#ff2e7e;--add:light-dark(#0f7d53,#3ccf8e);--del:light-dark(#c81e3a,#ff7088);
+--R:44px;--gw:60px;--canvas:light-dark(#d3eaf2,#041b25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-skin=white]{color-scheme:light;--bg:#ffffff;--ink:#121826;--mute:#5b6474;--panel:#ffffff;--line:#e3e7ed;--hover:#f4f6f9;--sel:#fff0f5;--add:#13824f;--del:#cf2340;--canvas:#f6f7f9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,.fig b{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(26px,3.4vw,40px)}
+h2{font-size:21px}
+h3{font-size:15px;margin:18px 0 8px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+code,.sha,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
+code{overflow-wrap:anywhere}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between;padding-top:22px;padding-bottom:14px}
+.top p{margin:6px 0 0;color:var(--mute)}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;font-weight:600}
+.btn:hover{background:var(--hover)}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.primary:hover{background:var(--pink);border-color:var(--pink);color:#fff}
+.loader{background:var(--panel);border-block:1px solid var(--line);padding-top:18px;padding-bottom:20px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);background:transparent;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pane{max-width:860px}
+.steps{margin:0 0 14px;padding-left:22px}
+.steps li{margin-bottom:10px}
+.cmd{display:flex;gap:8px;align-items:stretch;margin-top:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px}
+.cmd code{flex:1;align-self:center;font-size:13px}
+.cmd button{min-height:40px;padding:0 14px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);font-weight:600;flex:none}
+.drop{display:flex;align-items:center;justify-content:center;min-height:84px;border:2px dashed var(--line);border-radius:12px;text-align:center;padding:12px;cursor:pointer;color:var(--mute)}
+.drop.over{border-color:var(--pink);background:var(--sel)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop u{color:var(--ink)}
+textarea,input[type=text],input[type=search],input[type=password],input[type=number],input[type=date],select{font-size:16px;background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px}
+textarea{width:100%;min-height:90px;margin:10px 0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.row2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+.err{color:var(--del);font-weight:500;margin:10px 0 0}
+.err:empty,.msg:empty{display:none}
+.msg{margin:10px 0 0}
+label.f{display:block;font-weight:600;margin:0 0 6px}
+#gh-repo{width:min(100%,460px)}
+details.opt{margin:12px 0}
+details.opt summary{cursor:pointer;font-weight:600;min-height:32px}
+.optgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:8px}
+.optgrid input{width:100%}
+/* stats */
+.stats{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 28px;align-items:end;padding-top:6px;padding-bottom:14px}
+.figs{display:flex;gap:22px;flex-wrap:wrap}
+.fig b{display:block;font-size:26px}
+.fig span{font-size:13px;color:var(--mute)}
+.act{display:flex;flex-direction:column;gap:4px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:52px}
+.bars button{flex:1;min-width:2px;padding:0;border:0;border-radius:2px 2px 0 0;background:var(--ink);opacity:.55;height:var(--h)}
+.bars button:hover{opacity:1}
+.bars button.on{background:var(--pink);opacity:1}
+.bars button.zero{height:2px;opacity:.2}
+.actl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+/* branches */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:thin}
+.chip{flex:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px 0 10px;border-radius:20px;border:1.5px solid var(--line);background:var(--panel);font-size:14px;white-space:nowrap}
+.chip i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.chip small{color:var(--mute)}
+.chip.merged{border-style:dashed;background:transparent}
+.chip.on{border-color:var(--c);box-shadow:inset 0 0 0 1.5px var(--c);background:var(--sel)}
+/* filters */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:12px}
+.filters input[type=search]{flex:1 1 220px}
+.filters select{flex:0 1 200px}
+.filters .dt{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:14px}
+.filters input[type=date]{padding:6px 8px}
+.tog{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
+.tog input{width:20px;height:20px;accent-color:var(--pink)}
+.count{color:var(--mute);font-size:14px;margin-left:auto}
+.linkbtn{background:none;border:0;text-decoration:underline;min-height:44px;padding:0 6px;font-size:14px}
+/* work */
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,410px);gap:18px;align-items:start;padding-bottom:40px}
+.listwrap{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.listhead{display:grid;grid-template-columns:minmax(0,1fr) 150px 92px;gap:12px;padding:10px 14px 10px calc(var(--gw) + 6px);font-size:13px;color:var(--mute);border-bottom:1px solid var(--line)}
+.list{position:relative}
+#graph{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+#ring{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border:3px solid var(--pink);border-radius:50%;pointer-events:none;display:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 150px 92px;gap:12px;align-items:center;height:var(--R);padding:0 14px 0 calc(var(--gw) + 6px);cursor:pointer;border-top:1px solid transparent}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--sel)}
+.row.dim{opacity:.28}
+.list.only .row.dim{display:none}
+.list.only #graph,.list.only #ring{display:none}
+.list.only .row,.list.only~.x{padding-left:14px}
+.msg1{display:flex;align-items:center;gap:6px;overflow:hidden;white-space:nowrap}
+.subj{overflow:hidden;text-overflow:ellipsis}
+.merge .subj{color:var(--mute)}
+.bd{display:none;width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.list.only .bd{display:block}
+.ref,.tag{flex:none;font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;border:1.5px solid var(--c);color:var(--ink);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.ref.head{background:var(--c);color:#fff}
+.tag{border-color:var(--mute);border-style:dashed}
+.who,.when{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.more{padding:12px 14px;color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+/* detail */
+.detail{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.dclose{display:none}
+.bpill{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;padding:3px 10px 3px 8px;border-radius:14px;border:1.5px solid var(--c);margin-bottom:10px}
+.bpill i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.detail h2{margin-bottom:8px;overflow-wrap:anywhere}
+.body{white-space:pre-wrap;color:var(--mute);margin:0 0 10px;font-size:14px;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.story{list-style:none;margin:12px 0;padding:0}
+.story li{padding:8px 12px;border-left:3px solid var(--pink);background:var(--bg);border-radius:0 8px 8px 0;margin-bottom:6px;font-size:14px}
+dl.meta{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 10px;margin:12px 0;font-size:14px}
+dl.meta dt{color:var(--mute)}
+dl.meta dd{margin:0;overflow-wrap:anywhere}
+dl.meta dd .av{display:inline-grid;width:22px;height:22px;font-size:10px;vertical-align:middle}
+.jump{display:flex;align-items:baseline;gap:8px;background:none;border:0;padding:2px 0;text-align:left;width:100%;min-height:32px}
+.jump:hover .js{text-decoration:underline}
+.jump .sha{color:var(--pink);flex:none}
+.jump .js{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.copy{border:1px solid var(--line);background:var(--bg);border-radius:6px;font-size:12px;padding:2px 8px;margin-left:6px;min-height:28px}
+.tot{font-size:14px;margin:0 0 8px}
+.tot .a,.fa{color:var(--add);font-weight:600}.tot .d,.fd{color:var(--del);font-weight:600}
+.files{list-style:none;margin:0;padding:0}
+.files li{border-top:1px solid var(--line)}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:8px;align-items:center;padding:7px 0;font-size:13px}
+.fp{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.fp span{direction:ltr;unicode-bidi:plaintext}
+.fn{font-size:12px;white-space:nowrap}
+.fbar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--bg)}
+.fbar b{background:var(--add)}.fbar s{background:var(--del)}
+.files details summary{list-style:none;cursor:pointer}
+.files details summary::-webkit-details-marker{display:none}
+pre.diff{margin:0 0 8px;padding:8px 0;background:var(--bg);border-radius:8px;overflow-x:auto;font-size:12px;line-height:1.45;max-height:360px}
+pre.diff span{display:block;padding:0 10px;white-space:pre}
+pre.diff .p{background:light-dark(#dcf5e8,#0c3b2c)}pre.diff .m{background:light-dark(#fde2e6,#45172a)}pre.diff .h{color:var(--mute)}
+.gh{display:inline-block;margin-top:12px;font-weight:600;color:var(--ink)}
+.muted{color:var(--mute);font-size:14px}
+
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:12px;padding:3px;gap:2px;background:var(--panel)}
+.seg button{min-height:38px;padding:0 14px;border:0;border-radius:9px;background:transparent;font-weight:600;font-size:14px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
+.treev{padding-bottom:40px}
+.tbar{display:flex;gap:6px 18px;align-items:center;flex-wrap:wrap;margin-bottom:10px;font-size:14px;color:var(--mute)}
+.tscroll{overflow-x:auto;background-color:var(--canvas);background-image:radial-gradient(var(--line) 1.2px,transparent 1.4px);background-size:22px 22px;border:1px solid var(--line);border-radius:16px}
+.tinner{position:relative;min-width:100%;width:max-content;padding:28px 24px 34px}
+#tarrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+#tarrows path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.proj{position:relative;z-index:1;margin:0 auto 76px;width:max-content;max-width:min(520px,86vw);display:flex;gap:14px;align-items:center;padding:16px 26px;border:2.5px solid var(--ink);border-radius:18px;background:var(--panel);box-shadow:0 5px 0 var(--ink)}
+.proj svg{flex:none}
+.proj b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+.proj span{display:block;color:var(--mute);font-size:14px}
+.tcols{display:flex;gap:26px;align-items:flex-start;justify-content:center}
+.tcol{width:256px;flex:none;position:relative;z-index:1}
+.bbox{background:var(--panel);border:1.5px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:12px 14px}
+.bbox.def{border:3px solid var(--c);box-shadow:0 0 0 6px color-mix(in srgb,var(--c) 16%,transparent)}
+.bname{display:flex;align-items:center;gap:8px;font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;font-size:17px;line-height:1.2}
+.bname span{overflow-wrap:anywhere}
+.bname i{width:12px;height:12px;border-radius:50%;background:var(--c);flex:none}
+.badge{display:inline-block;margin-top:7px;font-size:12px;font-weight:600;padding:2px 9px;border-radius:6px;background:var(--c);color:#fff}
+.badge.mg{background:transparent;color:var(--ink);border:1.5px dashed var(--c)}
+.bmeta{font-size:13px;color:var(--mute);margin-top:6px}
+.clist{margin:0 0 0 20px;padding:14px 0 2px 20px;border-left:2.5px dashed var(--c);display:flex;flex-direction:column;gap:8px}
+.cc{position:relative;display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:8px 10px;min-height:54px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.cc::before{content:"";position:absolute;left:-28px;top:50%;width:13px;height:13px;margin-top:-6.5px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--canvas)}
+.cc.merge::before{background:var(--canvas);box-shadow:inset 0 0 0 3px var(--c),0 0 0 3px var(--canvas)}
+.cc:hover,.cc:focus-visible{border-color:var(--c);background:var(--hover)}
+.cc.dim{opacity:.3}
+.cc .tag{max-width:70px}
+.av{flex:none;width:30px;height:30px;border-radius:50%;background:var(--a);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600;line-height:1}
+.ct{min-width:0;flex:1;display:flex;flex-direction:column}
+.cs{font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm{font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmore{min-height:40px;border:1.5px dashed var(--line);border-radius:10px;background:transparent;font-weight:600;font-size:13px;color:var(--mute)}
+.cmore:hover{border-color:var(--c);color:var(--ink)}
+.tnote{font-size:13px;color:var(--mute);margin:0;padding:12px 0 0 22px}
+#pop{position:fixed;z-index:20;width:330px;max-width:calc(100vw - 24px);background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(10,20,40,.24);padding:14px 16px;pointer-events:none;display:none}
+#pop.on{display:block}
+.ph{display:flex;gap:10px;align-items:center}
+.ph .av{width:36px;height:36px;font-size:13px}
+.ph b{display:block;font-size:14px}
+.ph span{font-size:12px;color:var(--mute)}
+.ps{margin:10px 0;font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.pfoot{margin:8px 0 0;font-size:12px;color:var(--mute)}
+.pmore{font-size:12px;color:var(--mute);padding-top:6px}
+#modal{position:fixed;inset:0;z-index:30;background:rgba(8,16,28,.5);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto}
+#modal.open{display:flex}
+.mbox{position:relative;width:min(720px,100%);background:var(--panel);color:var(--ink);border-radius:18px;padding:24px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.mclose{position:absolute;top:12px;right:12px;min-height:40px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);font-weight:600}
+.mbox h2{padding-right:80px}
+.mbox .body{max-height:none}
+.mact{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:960px){
+ .work{grid-template-columns:minmax(0,1fr)}
+ .detail{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:72vh;border-radius:16px 16px 0 0;z-index:5;box-shadow:0 -10px 40px rgba(0,0,0,.25);padding-top:8px}
+ .detail.open{display:block}
+ .dclose{display:block;margin:0 0 6px auto;min-height:44px;padding:0 14px;border:0;background:none;font-weight:600;text-decoration:underline}
+}
+@media(max-width:640px){
+ .listhead{display:none}
+ .row{grid-template-columns:minmax(0,1fr);gap:0;align-content:center}
+ .who,.when{display:inline;font-size:12px}
+ .row .meta2{display:block}
+ .stats{grid-template-columns:minmax(0,1fr)}
+ .fig b{font-size:22px}
+ .count{margin-left:0;width:100%}
+}
+.meta2{display:contents}
+@media(max-width:640px){.meta2{display:flex;gap:8px;overflow:hidden;white-space:nowrap}}
+@media(prefers-reduced-motion:no-preference){.row{transition:background .12s}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1>Git branch explorer</h1>
+    <p id="repo-line">See every branch, merge and change in a repository at a glance.</p>
+  </div>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="View"><button type="button" id="v-tree" aria-pressed="true">Branch tree</button><button type="button" id="v-list" aria-pressed="false">Commit list</button></div>
+    <div class="seg" role="group" aria-label="Colours"><button type="button" id="s-white" aria-pressed="true">White</button><button type="button" id="s-ice" aria-pressed="false">Ice</button></div>
+    <button class="btn" id="load-btn" aria-expanded="false" aria-controls="loader">Load your repo</button>
+  </div>
+</header>
+
+<section class="band loader" id="loader" hidden>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-local" aria-selected="true" aria-controls="pane-local">From your computer</button>
+    <button role="tab" id="tab-gh" aria-selected="false" aria-controls="pane-gh">From GitHub</button>
+  </div>
+  <div class="pane" id="pane-local" role="tabpanel">
+    <ol class="steps">
+      <li>Open a terminal in your project folder. If you want the latest remote branches too, run <code>git fetch --all</code> first.</li>
+      <li>Run this command. It saves your full history to a file called history.txt.
+        <div class="cmd"><code id="cmd"></code><button id="copy-cmd" type="button">Copy</button></div>
+      </li>
+      <li>Drop history.txt below, choose it, or paste its contents.</li>
+    </ol>
+    <label class="drop" id="drop"><input type="file" id="file" accept=".txt,.log,text/plain"><span>Drop history.txt here or <u>choose the file</u></span></label>
+    <textarea id="paste" placeholder="…or paste the command's output here" spellcheck="false"></textarea>
+    <div class="row2"><button class="btn primary" id="show-paste" type="button">Show history</button></div>
+    <p class="note">This works for private repos. Your history is read inside this page and isn't uploaded anywhere. For a very large repo, add <code>-n 3000</code> to the command to keep the latest 3,000 commits.</p>
+  </div>
+  <div class="pane" id="pane-gh" role="tabpanel" hidden>
+    <label class="f" for="gh-repo">Repository</label>
+    <div class="row2"><input type="text" id="gh-repo" placeholder="owner/repo or https://github.com/owner/repo" autocomplete="off" spellcheck="false"><button class="btn primary" id="gh-go" type="button">Load repo</button></div>
+    <details class="opt"><summary>Options</summary>
+      <div class="optgrid">
+        <div><label class="f" for="gh-token">Access token (optional)</label><input type="password" id="gh-token" autocomplete="off"></div>
+        <div><label class="f" for="gh-max">Branches to load</label><input type="number" id="gh-max" value="15" min="1" max="100"></div>
+      </div>
+      <p class="note">Without a token GitHub allows 60 requests an hour, and loading a repo uses about one request per branch. A token raises that to 5,000 and opens private repos you can access. It's kept only until you close the page.</p>
+    </details>
+    <p class="msg" id="gh-msg" role="status"></p>
+    <div id="dl-box" hidden><button class="btn" id="dl" type="button">Download standalone copy</button><p class="note">Open the downloaded file in your browser, and loading a repo by link works there.</p></div>
+  </div>
+  <p class="err" id="load-err" role="alert"></p>
+</section>
+
+<section class="band stats" aria-label="Summary">
+  <div class="figs" id="figs"></div>
+  <div class="act"><div class="bars" id="bars" aria-label="Commits over time"></div><div class="actl" id="actl"></div></div>
+</section>
+
+<nav class="band lv" aria-label="Branches"><div class="chips" id="chips"></div></nav>
+
+<section class="band filters" aria-label="Filters">
+  <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off">
+  <select id="au" aria-label="Author"><option value="">All authors</option></select>
+  <span class="dt"><input type="date" id="from" aria-label="From date"> to <input type="date" id="to" aria-label="To date"></span>
+  <label class="tog lv"><input type="checkbox" id="only"> Only matches</label>
+  <button class="linkbtn" id="clear" type="button">Clear filters</button>
+  <span class="count" id="count" role="status"></span>
+</section>
+
+<main class="band treev tv" aria-label="Branch tree">
+  <div class="tbar"><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
+  <div class="tscroll" id="tscroll"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div>
+</main>
+<div id="pop" role="tooltip"></div>
+<div id="modal" aria-hidden="true"><div class="mbox" role="dialog" aria-modal="true" aria-label="Commit details"><button type="button" class="mclose" id="mclose">Close</button><div id="mbody"></div></div></div>
+
+<main class="band work lv">
+  <div class="listwrap">
+    <div class="listhead"><span>Commit</span><span>Author</span><span>When</span></div>
+    <div class="list" id="list"><svg id="graph" aria-hidden="true"></svg><div id="ring"></div><div id="rows" role="listbox" aria-label="Commits"></div></div>
+    <div class="more" id="more" hidden></div>
+  </div>
+  <aside class="detail" id="detail" aria-label="Commit details"></aside>
+</main>
+
+<script type="text/plain" id="sample-data">@@C 0695953109609505ab50b1b6c7045ce98c26a672
+5317ebe670db2aaebc1d496eb5d33493deefb3ed
+dependabot[bot]
+
+2026-06-02T20:00:33+00:00
+dependabot/npm_and_yarn/express-4.22.2
+build(deps-dev): bump express from 4.21.2 to 4.22.2
+Bumps [express](https://github.com/expressjs/express) from 4.21.2 to 4.22.2.
+- [Release notes](https://github.com/expressjs/express/releases)
+- [Changelog](https://github.com/expressjs/express/blob/v4.22.2/History.md)
+- [Commits](https://github.com/expressjs/express/compare/4.21.2...v4.22.2)
+
+---
+updated-dependencies:
+- dependency-name: express
+  dependency-version: 4.22.2
+  dependency-type: direct:development
+  update-type: version-update:semver-minor
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>@@E
+
+1	1	package.json
+@@C 095f018251bfc8443ef684f47b55790c9277423e
+5317ebe670db2aaebc1d496eb5d33493deefb3ed
+dependabot[bot]
+
+2026-06-02T20:00:15+00:00
+dependabot/github_actions/github/codeql-action-4.36.1
+build(deps): bump github/codeql-action from 4.32.4 to 4.36.1
+Bumps [github/codeql-action](https://github.com/github/codeql-action) from 4.32.4 to 4.36.1.
+- [Release notes](https://github.com/github/codeql-action/releases)
+- [Changelog](https://github.com/github/codeql-action/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/github/codeql-action/compare/89a39a4e59826350b863aa6b6252a07ad50cf83e...87557b9c84dde89fdd9b10e88954ac2f4248e463)
+
+---
+updated-dependencies:
+- dependency-name: github/codeql-action
+  dependency-version: 4.36.1
+  dependency-type: direct:production
+  update-type: version-update:semver-minor
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>@@E
+
+2	2	.github/workflows/codeql.yml
+1	1	.github/workflows/scorecard.yml
+@@C 9fa0bf55691a103aaabf91433b5af845064c0035
+5317ebe670db2aaebc1d496eb5d33493deefb3ed
+dependabot[bot]
+
+2026-06-02T19:59:58+00:00
+dependabot/github_actions/actions/checkout-6.0.3
+build(deps): bump actions/checkout from 4.2.2 to 6.0.3
+Bumps [actions/checkout](https://github.com/actions/checkout) from 4.2.2 to 6.0.3.
+- [Release notes](https://github.com/actions/checkout/releases)
+- [Changelog](https://github.com/actions/checkout/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/actions/checkout/compare/11bd71901bbe5b1630ceea73d27597364c9af683...df4cb1c069e1874edd31b4311f1884172cec0e10)
+
+---
+updated-dependencies:
+- dependency-name: actions/checkout
+  dependency-version: 6.0.3
+  dependency-type: direct:production
+  update-type: version-update:semver-major
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>@@E
+
+1	1	.github/workflows/ci.yml
+1	1	.github/workflows/codeql.yml
+1	1	.github/workflows/scorecard.yml
+@@C ea3ad74744c7088ec2b1051d360734aa1a672ca2
+5317ebe670db2aaebc1d496eb5d33493deefb3ed
+dependabot[bot]
+
+2026-05-01T17:43:13+00:00
+dependabot/github_actions/actions/upload-artifact-7.0.1
+build(deps): bump actions/upload-artifact from 7.0.0 to 7.0.1
+Bumps [actions/upload-artifact](https://github.com/actions/upload-artifact) from 7.0.0 to 7.0.1.
+- [Release notes](https://github.com/actions/upload-artifact/releases)
+- [Commits](https://github.com/actions/upload-artifact/compare/bbbca2ddaa5d8feaa63e36b76fdaad77386f024f...043fb46d1a93c77aae656e7c1c64a875d1fc6a0a)
+
+---
+updated-dependencies:
+- dependency-name: actions/upload-artifact
+  dependency-version: 7.0.1
+  dependency-type: direct:production
+  update-type: version-update:semver-patch
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C 5317ebe670db2aaebc1d496eb5d33493deefb3ed
+ee714bd54ea1f0f7a493bc569fa1e8cfeab7d86c
+Vansh Sharma
+
+2026-04-07T02:33:03+05:30
+HEAD -> master
+docs: app.del() with app.delete() in README example (#411)
+The README pre-flight example used app.del() which has been deprecated since Express 4.x. Replaced it with the correct app.delete() method to align with current Express.js API and prevent confusion for new users.@@E
+
+1	1	README.md
+@@C ee714bd54ea1f0f7a493bc569fa1e8cfeab7d86c
+1d8736dffef86a1f66b208d029541ae1ba5e804a
+dependabot[bot]
+
+2026-03-02T08:31:34+01:00
+
+build(deps): bump github/codeql-action from 4.31.2 to 4.32.4 (#393)
+Bumps [github/codeql-action](https://github.com/github/codeql-action) from 4.31.2 to 4.32.4.
+- [Release notes](https://github.com/github/codeql-action/releases)
+- [Changelog](https://github.com/github/codeql-action/blob/main/CHANGELOG.md)
+- [Commits](https://github.com/github/codeql-action/compare/0499de31b99561a6d14a36a5f662c2a54f91beee...89a39a4e59826350b863aa6b6252a07ad50cf83e)
+
+---
+updated-dependencies:
+- dependency-name: github/codeql-action
+  dependency-version: 4.32.4
+  dependency-type: direct:production
+  update-type: version-update:semver-minor
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>@@E
+
+2	2	.github/workflows/codeql.yml
+1	1	.github/workflows/scorecard.yml
+@@C 1d8736dffef86a1f66b208d029541ae1ba5e804a
+f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb
+dependabot[bot]
+
+2026-03-02T08:30:53+01:00
+
+build(deps): bump actions/upload-artifact from 5.0.0 to 7.0.0 (#394)
+Bumps [actions/upload-artifact](https://github.com/actions/upload-artifact) from 5.0.0 to 7.0.0.
+- [Release notes](https://github.com/actions/upload-artifact/releases)
+- [Commits](https://github.com/actions/upload-artifact/compare/330a01c490aca151604b8cf639adc76d48f6c5d4...bbbca2ddaa5d8feaa63e36b76fdaad77386f024f)
+
+---
+updated-dependencies:
+- dependency-name: actions/upload-artifact
+  dependency-version: 7.0.0
+  dependency-type: direct:production
+  update-type: version-update:semver-major
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C f00a8c1f0af727ffe5ed35f3b2d0b1a7eb4b65bb
+848e2bd062a5d845c99e3808ca598d60f6bc5e16
+Ulises Gascón
+
+2026-01-22T15:36:50+01:00
+tag: v2.8.6
+2.8.6 (#390)
+@@E
+
+6	0	HISTORY.md
+1	1	package.json
+@@C 848e2bd062a5d845c99e3808ca598d60f6bc5e16
+cf8947e828444603c68dfca4f9297700f52b9629
+Phillip Barta
+
+2026-01-17T19:59:02+01:00
+
+chore: remove HISTORY.md and nonexistent CONTRIBUTING.md from tarball (#388)
+@@E
+
+1	5	package.json
+@@C cf8947e828444603c68dfca4f9297700f52b9629
+bbf62a5438a406bf50cc6f3c2d763028f215523f
+Jon Church
+
+2026-01-16T09:19:46-05:00
+
+docs: tweak intro, add note w/ browser enforcement, FAQ  (#385)
+@@E
+
+18	2	README.md
+@@C bbf62a5438a406bf50cc6f3c2d763028f215523f
+f442e770a40993f5093940c73c326b825203f947
+Jon Church
+
+2026-01-13T07:59:10-05:00
+
+docs: simplify code examples with header comments (#386)
+@@E
+
+23	17	README.md
+@@C 6b2422c94a29305cb626220f18761fd0112115a1
+f442e770a40993f5093940c73c326b825203f947
+Jean Burellier
+
+2025-12-16T17:51:35+01:00
+ci-workflows
+chore(ci): npm-publish via reusable workflows
+@@E
+
+14	0	.github/workflows/npm-publish.yml
+@@C f442e770a40993f5093940c73c326b825203f947
+d5cf6cd3ac1edad4507f5f265cad6dfb6ea048bc
+Ignacio Mangas
+
+2025-12-01T13:22:06+01:00
+
+Extend CI test matrix (#376)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+Co-authored-by: Nachoo Mangas <nacho.mangas@orbitant.com>
+Co-authored-by: Ulises Gascón <ulisesgascongonzalez@gmail.com>
+@@E
+
+50	0	.github/workflows/ci.yml
+@@C d5cf6cd3ac1edad4507f5f265cad6dfb6ea048bc
+7e6f7eeac0c16d9abed2cb84ac4b2891a51fa3dc
+Ignacio Mangas
+
+2025-11-30T17:11:18+01:00
+
+ci: add support for node@25 (#375)
+Co-authored-by: Nachoo Mangas <nacho.mangas@orbitant.com>@@E
+
+4	0	.github/workflows/ci.yml
+@@C 7e6f7eeac0c16d9abed2cb84ac4b2891a51fa3dc
+b25644c76be11c09e3573007244a0696c4d183ec
+Efe
+
+2025-11-30T17:06:15+01:00
+
+docs: revamp content (#374)
+@@E
+
+0	33	CONTRIBUTING.md
+8	10	README.md
+@@C b25644c76be11c09e3573007244a0696c4d183ec
+f881e919e825ae8e35b8526a39bb64d13d4688bb
+dependabot[bot]
+
+2025-11-01T17:57:59+01:00
+
+build(deps): bump actions/upload-artifact from 4.6.2 to 5.0.0 (#370)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C f881e919e825ae8e35b8526a39bb64d13d4688bb
+9a9a760c888433d923847ee837e95567d9a94517
+dependabot[bot]
+
+2025-11-01T17:57:21+01:00
+
+build(deps): bump github/codeql-action from 3.28.19 to 4.31.2 (#371)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+2	2	.github/workflows/codeql.yml
+1	1	.github/workflows/scorecard.yml
+@@C f3192bddfaa5c5391c4883d01e1312d8e24b1de5
+9a9a760c888433d923847ee837e95567d9a94517
+dependabot[bot]
+
+2025-10-01T14:32:30+00:00
+dependabot/github_actions/ossf/scorecard-action-2.4.3
+build(deps): bump ossf/scorecard-action from 2.4.2 to 2.4.3
+Bumps [ossf/scorecard-action](https://github.com/ossf/scorecard-action) from 2.4.2 to 2.4.3.
+- [Release notes](https://github.com/ossf/scorecard-action/releases)
+- [Changelog](https://github.com/ossf/scorecard-action/blob/main/RELEASE.md)
+- [Commits](https://github.com/ossf/scorecard-action/compare/05b42c624433fc40578a4040d5cf5e36ddca8cde...4eaacf0543bb3f2c246792bd56e8cdeffafb205a)
+
+---
+updated-dependencies:
+- dependency-name: ossf/scorecard-action
+  dependency-version: 2.4.3
+  dependency-type: direct:production
+  update-type: version-update:semver-patch
+...
+
+Signed-off-by: dependabot[bot] <support@github.com>@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C 9a9a760c888433d923847ee837e95567d9a94517
+2c44de3296d8aaf605315d48f972e73f467b138d
+Sebastian Beltran
+
+2025-07-23T07:47:24-05:00
+
+chore: add funding to package.json (#363)
+@@E
+
+4	0	package.json
+@@C 2c44de3296d8aaf605315d48f972e73f467b138d
+7f1a682e548ff426245c06b85b69f6a8e4c66149
+Ulises Gascón
+
+2025-06-05T22:11:12+02:00
+
+ci: upgrade Node versions (#359)
+@@E
+
+21	13	.github/workflows/ci.yml
+@@C 7f1a682e548ff426245c06b85b69f6a8e4c66149
+70eadc4efe934af537e3402d76ff4d6b1870d71b
+dhananjaysa92
+
+2025-06-05T16:05:07-04:00
+
+docs: extend origin option for `*` (#289)
+Co-authored-by: Dhananjay Agrawal <dhananjay.agrawal@aexp.com>
+@@E
+
+3	1	README.md
+@@C 70eadc4efe934af537e3402d76ff4d6b1870d71b
+1640d9e0a84e4e21c89071b53381a718dc915375
+Jon Church
+
+2025-06-05T16:01:47-04:00
+
+docs: update the docs for per request config (#338)
+@@E
+
+36	16	README.md
+@@C 1640d9e0a84e4e21c89071b53381a718dc915375
+0287892f85578c73249673ffd57de13d874fc9b2
+dependabot[bot]
+
+2025-06-05T22:00:50+02:00
+
+build(deps-dev): bump mocha from 9.1.1 to 9.2.2 (#358)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	package.json
+@@C 0287892f85578c73249673ffd57de13d874fc9b2
+07e49a1347a969edc862eb0f18cf3aecb214271b
+dependabot[bot]
+
+2025-06-05T21:59:53+02:00
+
+build(deps): bump actions/upload-artifact from 4.5.0 to 4.6.2 (#352)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C 07e49a1347a969edc862eb0f18cf3aecb214271b
+6cb26b5e5ee722f3f3eded651cf604392418d129
+dependabot[bot]
+
+2025-06-05T21:55:44+02:00
+
+build(deps-dev): bump express from 4.17.1 to 4.21.2 (#356)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	package.json
+@@C 6cb26b5e5ee722f3f3eded651cf604392418d129
+9f71118a6c71f7697670b7dc171e02c2b5385343
+dependabot[bot]
+
+2025-06-05T21:54:55+02:00
+
+build(deps): bump ossf/scorecard-action from 2.4.0 to 2.4.2 (#355)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	.github/workflows/scorecard.yml
+@@C 9f71118a6c71f7697670b7dc171e02c2b5385343
+83f665d75c51d8cf335cf725ce4548c4c522a1e7
+dependabot[bot]
+
+2025-06-05T21:54:09+02:00
+
+build(deps): bump actions/checkout from 4.1.1 to 4.2.2 (#354)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+1	1	.github/workflows/codeql.yml
+@@C 83f665d75c51d8cf335cf725ce4548c4c522a1e7
+219c2a1890bcc8171649d714a242424f65d2e0dd
+dependabot[bot]
+
+2025-06-05T21:53:18+02:00
+
+build(deps): bump coverallsapp/github-action from 1.2.5 to 2.3.6 (#353)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+2	2	.github/workflows/ci.yml
+@@C 219c2a1890bcc8171649d714a242424f65d2e0dd
+1286ac5fcea64656bfc1c107de0113704e344864
+dependabot[bot]
+
+2025-06-05T21:52:13+02:00
+
+build(deps): bump github/codeql-action from 3.24.7 to 3.28.19 (#351)
+Co-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+@@E
+
+2	2	.github/workflows/codeql.yml
+1	1	.github/workflows/scorecard.yml
+@@C 1286ac5fcea64656bfc1c107de0113704e344864
+c70b4650b8906aa16bc78781208092b0686643c9
+Ulises Gascón
+
+2025-06-05T14:37:04+02:00
+
+ci: add OSSF Scorecard recommendations (#350)
+Co-authored-by: Ulises Gascón <ulisesgascongonzalez@gmail.com>
+Co-authored-by: StepSecurity Bot <bot@stepsecurity.io>
+@@E
+
+15	0	.github/dependabot.yml
+11	3	.github/workflows/ci.yml
+@@C c70b4650b8906aa16bc78781208092b0686643c9
+14cefd4898ccb003a043cfbfa3dfc6971c9c1383
+Dustin Popp
+
+2025-05-17T10:11:31-05:00
+
+docs: remove broken link to demo site (#344)
+Co-authored-by: Dustin Popp <dustinpopp@ibm.com>
+@@E
+
+0	10	README.md
+@@C 14cefd4898ccb003a043cfbfa3dfc6971c9c1383
+1cfb3709dec33dfa7ae95a3a554f2dd10498c7f9
+Sebastian Beltran
+
+2025-05-15T05:31:55-05:00
+
+ci: add CodeQL (SAST) (#340)
+@@E
+
+66	0	.github/workflows/codeql.yml
+@@C 1cfb3709dec33dfa7ae95a3a554f2dd10498c7f9
+53312a5bee605e2486fa734756abb3c0bc2f891d
+Carlos Serrano
+
+2025-01-04T20:06:21+01:00
+
+chore: upgrade scorecard workflow pinned action versions (#341)
+@@E
+
+5	5	.github/workflows/scorecard.yml
+@@C 53312a5bee605e2486fa734756abb3c0bc2f891d
+791983ebc0407115bc8ae8e64830d440da995938
+Alejandro García Fernández
+
+2024-10-07T10:58:07+02:00
+
+test: improved test robustness (#320)
+@@E
+
+1	1	test/test.js
+@@C 791983ebc0407115bc8ae8e64830d440da995938
+de19afcc8ebf4c07fc5f511eadae7ae2e2d8e984
+Íñigo Marquínez Prado
+
+2024-05-14T19:37:04+02:00
+
+ci: fix errors in ci github action for node 8 and add support for newer versions (#322)
+PR-URL: https://github.com/expressjs/cors/pull/322@@E
+
+33	4	.github/workflows/ci.yml
+@@C de19afcc8ebf4c07fc5f511eadae7ae2e2d8e984
+f539294bf844a0a487550de9802ab059b6486370
+Íñigo Marquínez Prado
+
+2024-05-14T18:21:31+02:00
+
+ci: add support for OSSF scorecard reporting (#321)
+PR-URL: https://github.com/expressjs/cors/pull/321@@E
+
+73	0	.github/workflows/scorecard.yml
+@@C f539294bf844a0a487550de9802ab059b6486370
+f038e7722838fd83935674aa8c5bf452766741fb
+homersimpsons
+
+2024-04-19T11:37:11+02:00
+
+fix: readme status badge (#306)
+PR-URL: https://github.com/expressjs/cors/pull/306@@E
+
+1	1	README.md
+@@C f038e7722838fd83935674aa8c5bf452766741fb
+513cda2b9481771ab85b33b0b0eafa55a4da9054
+LuisEGR
+
+2021-07-20T11:09:57-05:00
+
+lint: remove unused function parameters
+closes #245
+@@E
+
+6	6	lib/index.js
+@@C 513cda2b9481771ab85b33b0b0eafa55a4da9054
+734e080a47c6ff5554b61cb43f7bd65e5909b30c
+manjunath00
+
+2022-04-19T22:45:46+05:30
+
+docs: update link to web.dev
+closes #269
+@@E
+
+1	1	README.md
+@@C 734e080a47c6ff5554b61cb43f7bd65e5909b30c
+4db62527481bc2bf25e5e8db438566de3b2af16f
+Douglas Christopher Wilson
+
+2021-09-07T22:51:00-04:00
+
+build: mocha@9.1.1
+@@E
+
+1	1	package.json
+@@C 4db62527481bc2bf25e5e8db438566de3b2af16f
+713d141a34bbad6c18a09946a1963c1252e316b4
+Douglas Christopher Wilson
+
+2021-08-04T19:35:00-04:00
+
+build: Node.js@10.24
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 713d141a34bbad6c18a09946a1963c1252e316b4
+828066964a864ca477f91a9a8746a1292a875860
+Douglas Christopher Wilson
+
+2021-08-04T19:34:00-04:00
+
+build: Node.js@14.17
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 828066964a864ca477f91a9a8746a1292a875860
+344ce1e257b8d2f32c280ff40de4f2494020b8ea
+Douglas Christopher Wilson
+
+2021-08-04T19:32:00-04:00
+
+build: Node.js@16.6
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 344ce1e257b8d2f32c280ff40de4f2494020b8ea
+20c6527731d35a59bf281e15e9238e847a207410
+Douglas Christopher Wilson
+
+2021-07-14T20:03:00-04:00
+
+build: eslint@7.30.0
+@@E
+
+1	1	package.json
+@@C 20c6527731d35a59bf281e15e9238e847a207410
+ad766e9f540e36bde06c79b3ceaf1e361c393e6d
+Douglas Christopher Wilson
+
+2021-07-14T20:01:00-04:00
+
+build: mocha@9.0.2
+@@E
+
+1	0	.github/workflows/ci.yml
+1	1	package.json
+@@C ad766e9f540e36bde06c79b3ceaf1e361c393e6d
+b62e41dd7700986137462ac3e304b64822d04393
+Douglas Christopher Wilson
+
+2021-06-07T18:32:00-04:00
+
+build: eslint@7.28.0
+@@E
+
+1	1	package.json
+@@C b62e41dd7700986137462ac3e304b64822d04393
+bed92dca3eb51fa9c368c0f208da90f8a84d124d
+Douglas Christopher Wilson
+
+2021-05-04T23:09:00-04:00
+
+build: support Node.js 16.x
+@@E
+
+4	0	.github/workflows/ci.yml
+@@C bed92dca3eb51fa9c368c0f208da90f8a84d124d
+8ba99afb5dfcce400619cc63362e60c155972c10
+Douglas Christopher Wilson
+
+2021-04-20T19:43:00-04:00
+
+build: Node.js@12.22
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 8ba99afb5dfcce400619cc63362e60c155972c10
+f5cd1e7a02585b64649df401db740b702c14524b
+Douglas Christopher Wilson
+
+2021-03-22T01:51:00-04:00
+
+build: mocha@8.3.2
+@@E
+
+1	1	package.json
+@@C f5cd1e7a02585b64649df401db740b702c14524b
+84c015284f780b79a5c3fc1e6878d80810d287d8
+Douglas Christopher Wilson
+
+2021-02-14T19:32:00-05:00
+
+build: eslint@7.20.0
+@@E
+
+1	1	package.json
+@@C 84c015284f780b79a5c3fc1e6878d80810d287d8
+1120d2dcd5d77eac37aba13de901b44592589dc5
+Douglas Christopher Wilson
+
+2021-01-31T20:09:00-05:00
+
+build: supertest@6.1.3
+@@E
+
+1	1	package.json
+@@C 1120d2dcd5d77eac37aba13de901b44592589dc5
+1d3bdedf110b877c05f1f93499e5f40f2a87dd81
+Douglas Christopher Wilson
+
+2020-12-31T00:12:31-05:00
+
+build: mocha@8.2.1
+@@E
+
+1	1	package.json
+@@C 1d3bdedf110b877c05f1f93499e5f40f2a87dd81
+5b6f294eb21c12c86a24823ade31b92561bb9f23
+Douglas Christopher Wilson
+
+2020-12-30T23:51:38-05:00
+
+build: eslint@7.16.0
+@@E
+
+1	1	package.json
+@@C 5b6f294eb21c12c86a24823ade31b92561bb9f23
+a7060a794aae4bbc4966880c27846213d1313b46
+Douglas Christopher Wilson
+
+2020-12-25T10:27:46-05:00
+
+build: Node.js@12.20
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C a7060a794aae4bbc4966880c27846213d1313b46
+24dd07749b8b76659efa90501a85b9a915596d8a
+Douglas Christopher Wilson
+
+2020-12-25T10:22:37-05:00
+
+build: Node.js@10.23
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 24dd07749b8b76659efa90501a85b9a915596d8a
+7660d3e539301dffdd613b506ab5f07403e15c0b
+Douglas Christopher Wilson
+
+2020-11-08T01:33:53-05:00
+
+build: Node.js@14.15
+@@E
+
+1	1	.github/workflows/ci.yml
+@@C 7660d3e539301dffdd613b506ab5f07403e15c0b
+c49ca10e92ac07f98a3b06783d3e6ba0ea5b70c7
+Douglas Christopher Wilson
+
+2020-11-05T21:08:52-05:00
+
+build: use GitHub Actions instead of Travis CI
+@@E
+
+116	0	.github/workflows/ci.yml
+0	98	.travis.yml
+3	3	README.md
+1	1	package.json
+@@C c49ca10e92ac07f98a3b06783d3e6ba0ea5b70c7
+4069e5eeff1783d153dc386da1c9cbd836f1c344
+Douglas Christopher Wilson
+
+2020-10-07T23:46:56-04:00
+
+build: eslint@7.10.0
+@@E
+
+1	1	package.json
+@@C 4069e5eeff1783d153dc386da1c9cbd836f1c344
+9c6f105d5fa900aa93a7d7479398fdd1ceb212cc
+Douglas Christopher Wilson
+
+2020-10-07T23:41:12-04:00
+
+build: Node.js@12.19
+@@E
+
+1	1	.travis.yml
+@@C 9c6f105d5fa900aa93a7d7479398fdd1ceb212cc
+2ddcd2dc782efa30b7b4058fe7cbd6acd3fc52c6
+Douglas Christopher Wilson
+
+2020-09-23T00:10:16-04:00
+
+build: Node.js@14.12
+@@E
+
+1	1	.travis.yml
+@@C 2ddcd2dc782efa30b7b4058fe7cbd6acd3fc52c6
+5c0b6c7a0cbf126c949b9a76c7c67e26eba6b3e1
+Douglas Christopher Wilson
+
+2020-09-22T22:41:56-04:00
+
+build: eslint@7.9.0
+@@E
+
+1	1	package.json
+@@C 5c0b6c7a0cbf126c949b9a76c7c67e26eba6b3e1
+aff00855531721c86806ee686741d8d8f4a883ad
+Alex Grover
+
+2020-08-30T16:10:20-07:00
+
+docs: fix typo in readme
+closes #207
+@@E
+
+1	1	README.md
+@@C aff00855531721c86806ee686741d8d8f4a883ad
+76df2e6982af8821e98890ec965f4ee4da21b95c
+Douglas Christopher Wilson
+
+2020-08-30T21:02:33-04:00
+
+build: eslint@7.7.0
+@@E
+
+1	1	package.json
+@@C 76df2e6982af8821e98890ec965f4ee4da21b95c
+94c6e25bcacac2776241c9903e3c7295bbb5bcb1
+Douglas Christopher Wilson
+
+2020-08-30T21:00:06-04:00
+
+build: mocha@8.1.3
+@@E
+
+4	3	.travis.yml
+1	1	package.json
+@@C 94c6e25bcacac2776241c9903e3c7295bbb5bcb1
+51add64df97ffe75493a76dffc7fbb5b1951115f
+Douglas Christopher Wilson
+
+2020-08-30T20:59:02-04:00
+
+build: Node.js@14.9
+@@E
+
+1	1	.travis.yml
+@@C 51add64df97ffe75493a76dffc7fbb5b1951115f
+afe4d4d749f80ed425c06f2050387ec9c6a8104d
+Douglas Christopher Wilson
+
+2020-07-30T00:18:09-04:00
+
+build: eslint@7.5.0
+@@E
+
+1	1	.travis.yml
+1	1	package.json
+@@C afe4d4d749f80ed425c06f2050387ec9c6a8104d
+ab908c78a2fea6d70b43bc33b528fab71b5f105b
+Douglas Christopher Wilson
+
+2020-07-29T22:48:11-04:00
+
+build: nyc@15.1.0
+@@E
+
+1	1	package.json
+@@C ab908c78a2fea6d70b43bc33b528fab71b5f105b
+ed34fb6ab0760e7016b52be94ef722105158b364
+Douglas Christopher Wilson
+
+2020-07-29T22:44:53-04:00
+
+build: Node.js@14.5
+@@E
+
+1	1	.travis.yml
+@@C ed34fb6ab0760e7016b52be94ef722105158b364
+d02727adb062d68746b6cc61b03956d8447dce99
+Douglas Christopher Wilson
+
+2020-07-29T22:41:29-04:00
+
+build: Node.js@10.22
+@@E
+
+1	1	.travis.yml
+@@C d02727adb062d68746b6cc61b03956d8447dce99
+d7ef6c491d7c75ed1874a5e88aacd4059c710fe6
+Janith
+
+2020-06-28T10:03:02+05:30
+
+docs: use allowlist in examples
+closes #199
+closes #200
+@@E
+
+4	4	README.md
+@@C d7ef6c491d7c75ed1874a5e88aacd4059c710fe6
+33ef0ecfebf4864ffbd2157b85e7106e10c9b6e8
+Douglas Christopher Wilson
+
+2020-06-08T00:39:30-04:00
+
+build: mocha@7.2.0
+@@E
+
+1	1	package.json
+@@C 33ef0ecfebf4864ffbd2157b85e7106e10c9b6e8
+f6e95147124689ab63f5e9cbf03ab989c8bb6673
+Douglas Christopher Wilson
+
+2020-06-08T00:36:37-04:00
+
+build: Node.js@14.4
+@@E
+
+1	1	.travis.yml
+@@C f6e95147124689ab63f5e9cbf03ab989c8bb6673
+883c1f9bc691e093d55e131f356e4eda8c2a3564
+Douglas Christopher Wilson
+
+2020-06-08T00:32:04-04:00
+
+build: Node.js@12.18
+@@E
+
+1	1	.travis.yml
+@@C 883c1f9bc691e093d55e131f356e4eda8c2a3564
+c1867c3a79c08e16b705e4a65e426f7d7459d0b1
+Douglas Christopher Wilson
+
+2020-06-07T19:22:07-04:00
+
+build: Node.js@10.21
+@@E
+
+1	1	.travis.yml
+@@C c1867c3a79c08e16b705e4a65e426f7d7459d0b1
+eb41c8f05352ff1b03c0ccf6b6ef925951c8d7b7
+Ollie Buck
+
+2019-06-05T14:04:56+01:00
+
+docs: fix documentation around the proper dynamic origin use-case
+closes #175
+@@E
+
+18	21	README.md
+@@C eb41c8f05352ff1b03c0ccf6b6ef925951c8d7b7
+e03e9ee89de73627c0dec1707d7e74f119b3da30
+Anshuman Chhapolia
+
+2020-05-10T11:30:37+05:30
+
+docs: add note about application-level usage in pre-flight
+closes #195
+closes #196
+@@E
+
+4	0	README.md
+@@C e03e9ee89de73627c0dec1707d7e74f119b3da30
+b945a30fa9efa89a2bf34280d54e9d8bcac5555a
+Douglas Christopher Wilson
+
+2020-05-06T20:08:22-04:00
+
+build: Node.js@14.2
+@@E
+
+1	1	.travis.yml
+@@C b945a30fa9efa89a2bf34280d54e9d8bcac5555a
+943ad3ca70902bd2ed316c47165b62dc624df8a3
+Douglas Christopher Wilson
+
+2020-05-06T20:03:24-04:00
+
+build: mocha@7.1.2
+@@E
+
+1	1	package.json
+@@C 943ad3ca70902bd2ed316c47165b62dc624df8a3
+c2c78dd8011e691f42e8fcde7de4f5b93759321c
+Douglas Christopher Wilson
+
+2020-04-22T21:20:21-04:00
+
+build: support Node.js 14.x
+@@E
+
+1	0	.travis.yml
+@@C c2c78dd8011e691f42e8fcde7de4f5b93759321c
+ab68bb1039cc94a77af315433566bf9aa17548f3
+Douglas Christopher Wilson
+
+2020-04-22T21:20:03-04:00
+
+build: Node.js@10.20
+@@E
+
+1	1	.travis.yml
+@@C ab68bb1039cc94a77af315433566bf9aa17548f3
+f91ec1d12ef301d98fdf623a9574af72864f0e23
+Douglas Christopher Wilson
+
+2020-04-22T21:19:34-04:00
+
+build: nyc@15.0.1
+@@E
+
+1	1	package.json
+@@C f91ec1d12ef301d98fdf623a9574af72864f0e23
+a8d7458dd98ba9e8f84607a4c7a68836e54d1e56
+dstudzinski
+
+2019-09-04T21:40:06+02:00
+
+docs: fix the origin function callback type list
+closes #180
+@@E
+
+1	1	README.md
+@@C a8d7458dd98ba9e8f84607a4c7a68836e54d1e56
+8ee014607561f5282bb26d52216c31fdb0128c52
+sandip mondal
+
+2020-04-20T17:41:29+05:30
+
+build: support Node.js 12.x
+@@E
+
+1	0	.travis.yml
+@@C 8ee014607561f5282bb26d52216c31fdb0128c52
+14dab65eaa5b06e764e953cffd2f36ab0bd6a0df
+Douglas Christopher Wilson
+
+2020-04-02T18:53:56-04:00
+
+build: mocha@7.1.1
+@@E
+
+1	1	package.json
+@@C 14dab65eaa5b06e764e953cffd2f36ab0bd6a0df
+1ef7f91c2772d60e3d95c9057493c0cef38db184
+Douglas Christopher Wilson
+
+2020-03-16T22:09:10-04:00
+
+build: Node.js@10.19
+@@E
+
+1	1	.travis.yml
+@@C 1ef7f91c2772d60e3d95c9057493c0cef38db184
+1b13e0b14bc5bd12f7fef2a4399bfb0e8fcbd9df
+Douglas Christopher Wilson
+
+2020-03-16T22:05:41-04:00
+
+build: fix typo in Travis CI directive
+@@E
+
+1	1	.travis.yml
+@@C 1b13e0b14bc5bd12f7fef2a4399bfb0e8fcbd9df
+d50681825b08651165bc9765284f6f9488d6dbe4
+Douglas Christopher Wilson
+
+2020-03-16T21:59:14-04:00
+
+build: remove deprecated Travis CI directive
+@@E
+
+0	1	.travis.yml
+@@C d50681825b08651165bc9765284f6f9488d6dbe4
+7386dfdc35ec5d7a0c3bbbbe5d488e1c140321b8
+Douglas Christopher Wilson
+
+2020-03-09T22:04:59-04:00
+
+build: mocha@7.1.0
+@@E
+
+1	0	.travis.yml
+1	1	package.json
+@@C 7386dfdc35ec5d7a0c3bbbbe5d488e1c140321b8
+6ed272d822d2050e765672a493f5cd2de2c71c76
+Douglas Christopher Wilson
+
+2020-01-03T20:13:20-05:00
+
+build: Node.js@10.18
+@@E
+
+1	1	.travis.yml
+@@C 6ed272d822d2050e765672a493f5cd2de2c71c76
+467e71ad762c067c13bc4bb3f47b35575dcf2f2b
+Douglas Christopher Wilson
+
+2020-01-03T20:09:56-05:00
+
+build: Node.js@8.17
+@@E
+
+1	1	.travis.yml
+@@C 467e71ad762c067c13bc4bb3f47b35575dcf2f2b
+1384b9f0acf2680a1799c2acc285a894799f8ce7
+Douglas Christopher Wilson
+
+2020-01-03T20:03:12-05:00
+
+build: nyc@15.0.0
+@@E
+
+1	0	.travis.yml
+1	1	package.json
+@@C 1384b9f0acf2680a1799c2acc285a894799f8ce7
+acd78e318af5174afbd160529ee021e586edb9cd
+Douglas Christopher Wilson
+
+2019-12-26T21:12:15-05:00
+
+build: mocha@6.2.2
+@@E
+
+1	1	package.json
+@@C acd78e318af5174afbd160529ee021e586edb9cd
+8e5dd1a2dba50d01d8e06f9f313c15e5594f1fe2
+Douglas Christopher Wilson
+
+2019-12-26T21:07:19-05:00
+
+build: eslint@6.8.0
+@@E
+
+1	1	.travis.yml
+1	1	package.json
+@@C 8e5dd1a2dba50d01d8e06f9f313c15e5594f1fe2
+7aa0bb869332ee1be30054a0a874739268de068c
+Douglas Christopher Wilson
+
+2019-11-16T01:20:44-05:00
+
+build: Node.js@10.17
+@@E
+
+1	1	.travis.yml
+@@C 7aa0bb869332ee1be30054a0a874739268de068c
+244c547da3a46b2fcbf7ad0986b45600f09f82b3
+Douglas Christopher Wilson
+
+2019-08-07T23:10:16-04:00
+
+build: mocha@6.2.0
+@@E
+
+1	1	package.json
+@@C 244c547da3a46b2fcbf7ad0986b45600f09f82b3
+c3c262bae2fa9ef0b1fbdad2f6cb922f78cfaa40
+Douglas Christopher Wilson
+
+2019-06-22T20:51:25-04:00
+
+build: eslint@5.16.0
+@@E
+
+1	1	.travis.yml
+1	1	package.json
+@@C c3c262bae2fa9ef0b1fbdad2f6cb922f78cfaa40
+66f22ded47c4b133c6a35e63f22821fd47ad044b
+Douglas Christopher Wilson
+
+2019-05-29T15:30:17-04:00
+
+build: Node.js@10.16
+@@E
+
+1	1	.travis.yml
+@@C 66f22ded47c4b133c6a35e63f22821fd47ad044b
+192e4ca38ddf64da0348295ab1445c666c674ed2
+Douglas Christopher Wilson
+
+2019-05-28T22:48:16-04:00
+
+build: nyc@14.1.1
+@@E
+
+1	1	package.json
+@@C 192e4ca38ddf64da0348295ab1445c666c674ed2
+20d42bc1b7f1e9f7976e341414fc9b02dffe007f
+Douglas Christopher Wilson
+
+2019-05-28T22:41:44-04:00
+
+build: express@4.17.1
+@@E
+
+1	1	package.json
+@@C 20d42bc1b7f1e9f7976e341414fc9b02dffe007f
+59a520df9aca052093e32dce36699663220c7f82
+Troy Goode
+
+2019-05-27T23:26:50-07:00
+
+docs: update demo to point at new Netlify site
+@@E
+
+3	3	README.md
+@@C 59a520df9aca052093e32dce36699663220c7f82
+369bdd4f612ab89ae291482be09ca6c45180a1eb
+Douglas Christopher Wilson
+
+2019-05-15T00:21:42-04:00
+
+build: eslint@4.19.1
+@@E
+
+1	1	package.json
+@@C 369bdd4f612ab89ae291482be09ca6c45180a1eb
+8ccf4c3c75f051cb08cf5d3182a4a7b849403a53
+Douglas Christopher Wilson
+
+2019-05-14T16:48:58-04:00
+
+build: mocha@6.1.4
+@@E
+
+1	1	package.json
+@@C 8ccf4c3c75f051cb08cf5d3182a4a7b849403a53
+b84ed5a6973920dfa2839207162d506c51ba6f08
+Douglas Christopher Wilson
+
+2019-05-14T16:45:43-04:00
+
+build: nyc@13.3.0
+@@E
+
+1	1	package.json
+@@C b84ed5a6973920dfa2839207162d506c51ba6f08
+89350c952874619b095d8dc46eabd3ba9a836d81
+Douglas Christopher Wilson
+
+2019-05-14T16:40:57-04:00
+
+build: Node.js@8.16
+@@E
+
+1	1	.travis.yml
+@@C 89350c952874619b095d8dc46eabd3ba9a836d81
+95f9c722b5a36d1bbb9150e40c76da1e21f278ab
+Douglas Christopher Wilson
+
+2019-04-12T21:03:53-04:00
+
+tests: add finish event to fake response
+@@E
+
+191	229	test/test.js
+@@C 95f9c722b5a36d1bbb9150e40c76da1e21f278ab
+cfa2154a28eea4dbc6b096330d55d1efa8073f15
+Douglas Christopher Wilson
+
+2019-04-12T20:43:06-04:00
+
+tests: use well-formatted origin in tests
+@@E
+
+14	17	test/test.js
+@@C cfa2154a28eea4dbc6b096330d55d1efa8073f15
+9c2b59d8844925cc65d56c82f81b572815e77149
+Douglas Christopher Wilson
+
+2019-04-08T19:47:27-04:00
+
+build: supertest@4.0.2
+@@E
+
+2	1	.travis.yml
+1	1	package.json
+@@C 9c2b59d8844925cc65d56c82f81b572815e77149
+01bd95a37bb1eaed3d427e4d9a34f79886ed8340
+Douglas Christopher Wilson
+
+2019-04-07T01:40:30-04:00
+
+build: eslint@3.19.0
+@@E
+
+16	1	.travis.yml
+3	2	package.json
+@@C 01bd95a37bb1eaed3d427e4d9a34f79886ed8340
+48deee9d09c90d8d06089990172faa8b77b0506e
+Douglas Christopher Wilson
+
+2019-04-06T21:50:53-04:00
+
+build: mocha@6.0.2
+@@E
+
+2	1	.travis.yml
+1	1	package.json
+@@C 48deee9d09c90d8d06089990172faa8b77b0506e
+864d71c581c8721352941cb6a28841609fb69211
+Douglas Christopher Wilson
+
+2019-04-04T15:30:17-04:00
+
+build: speed up logic in Travis CI build steps
+@@E
+
+36	15	.travis.yml
+@@C 864d71c581c8721352941cb6a28841609fb69211
+cae6ac6d14a150dbb19d8e511e676c3a93869d18
+Douglas Christopher Wilson
+
+2019-04-03T01:27:06-04:00
+
+build: Node.js@10.15
+@@E
+
+1	1	.travis.yml
+@@C cae6ac6d14a150dbb19d8e511e676c3a93869d18
+83c8d34545f42264e619ede5aead8854fb3e1c57
+Douglas Christopher Wilson
+
+2019-04-02T20:42:11-04:00
+
+build: Node.js@8.15
+@@E
+
+1	1	.travis.yml
+@@C 83c8d34545f42264e619ede5aead8854fb3e1c57
+3775bcefc4d8f394a58dffc58ca0423871e9fbf1
+Douglas Christopher Wilson
+
+2019-04-02T20:38:03-04:00
+
+build: Node.js@6.17
+@@E
+
+1	1	.travis.yml
+@@C 3775bcefc4d8f394a58dffc58ca0423871e9fbf1
+479b4e0388d90865143636400a79d3f92d77d64b
+Douglas Christopher Wilson
+
+2019-04-02T20:32:44-04:00
+
+build: supertest@3.4.2
+@@E
+
+1	1	package.json
+@@C 479b4e0388d90865143636400a79d3f92d77d64b
+c8b6ec2479abb4a4181e966a0b6e0448ce9dbad1
+Douglas Christopher Wilson
+
+2019-04-02T20:28:48-04:00
+
+build: express@4.16.4
+@@E
+
+1	1	package.json
+@@C c8b6ec2479abb4a4181e966a0b6e0448ce9dbad1
+9158a8686d64bf567440d030873378c429ad60b0
+Yuichi Okada
+
+2019-05-21T01:27:38+09:00
+
+docs: update the table of contents in readme
+closes #173
+@@E
+
+2	1	README.md
+@@C 9158a8686d64bf567440d030873378c429ad60b0
+01477dc2ecf8379aaec706f8e721760027bb7780
+Douglas Christopher Wilson
+
+2018-11-04T15:56:03-05:00
+tag: v2.8.5
+2.8.5
+@@E
+
+2	2	HISTORY.md
+1	1	package.json
+@@C 01477dc2ecf8379aaec706f8e721760027bb7780
+cb910541ca1660a4f8880fae802af0f55ca777cf
+Tom Arad
+
+2018-11-04T12:23:53+02:00
+
+Fix setting "maxAge" option to 0
+closes #158
+@@E
+
+5	0	HISTORY.md
+1	1	lib/index.js
+18	0	test/test.js
+@@C cb910541ca1660a4f8880fae802af0f55ca777cf
+c023f4ff8e03989c2ab7e9b97a4bec85eb412e2d
+Douglas Christopher Wilson
+
+2018-11-04T15:42:16-05:00
+
+build: supertest@3.3.0
+@@E
+
+6	0	.travis.yml
+1	1	package.json
+@@C c023f4ff8e03989c2ab7e9b97a4bec85eb412e2d
+9daa37d8215b5f7287b7fb3c5f2eeab1c5e76a51
+Douglas Christopher Wilson
+
+2018-11-03T22:40:22-04:00
+
+build: nyc@13.1.0
+@@E
+
+11	2	.travis.yml
+1	1	package.json
+@@C 9daa37d8215b5f7287b7fb3c5f2eeab1c5e76a51
+697ea95b36d6672ba2a37a04adb7f78137486cc3
+Douglas Christopher Wilson
+
+2018-11-03T22:29:03-04:00
+
+build: mocha@5.2.0
+@@E
+
+8	1	.travis.yml
+1	1	package.json
+@@C 697ea95b36d6672ba2a37a04adb7f78137486cc3
+228b4caf898e269e61b2998c96d07bf1568f4a02
+Douglas Christopher Wilson
+
+2018-11-03T22:09:28-04:00
+
+build: restructure Travis CI build steps
+@@E
+
+20	6	.travis.yml
+@@C 228b4caf898e269e61b2998c96d07bf1568f4a02
+db046b28f974772ad99a7c3424586bf303dca38d
+Douglas Christopher Wilson
+
+2018-10-03T13:46:31-04:00
+
+build: Node.js@10.11
+@@E
+
+1	1	.travis.yml
+@@C db046b28f974772ad99a7c3424586bf303dca38d
+f45d53395958bea5580c2fd08a83a2cd5058fc64
+Douglas Christopher Wilson
+
+2018-10-03T13:40:02-04:00
+
+build: Node.js@8.12
+@@E
+
+1	1	.travis.yml
+@@C f45d53395958bea5580c2fd08a83a2cd5058fc64
+00d6eec1049054676b00beed13453e1d556af93b
+Douglas Christopher Wilson
+
+2018-09-30T17:49:02-04:00
+
+tests: remove mocha.opts file
+@@E
+
+1	1	package.json
+0	3	test/mocha.opts
+@@C 00d6eec1049054676b00beed13453e1d556af93b
+0168ac21401bf5fd57f400a1b81fe080ff4f1d4a
+Douglas Christopher Wilson
+
+2018-09-30T17:38:20-04:00
+
+build: use yaml eslint configuration
+@@E
+
+0	10	.eslintrc
+7	0	.eslintrc.yml
+0	5	test/.eslintrc
+2	0	test/.eslintrc.yml
+@@C 0168ac21401bf5fd57f400a1b81fe080ff4f1d4a
+3af6d30faaff3fe3b327e925fa31f3aae312b1d8
+Douglas Christopher Wilson
+
+2018-07-27T15:12:30-04:00
+
+build: Node.js@10.7
+@@E
+
+1	1	.travis.yml
+@@C 3af6d30faaff3fe3b327e925fa31f3aae312b1d8
+b5bbc285194568f414afc2390c56f672734d3fac
+Douglas Christopher Wilson
+
+2018-07-27T15:08:02-04:00
+
+build: express@4.16.3
+@@E
+
+1	1	package.json
+@@C b5bbc285194568f414afc2390c56f672734d3fac
+2685e660d7ce56835b9f9a954931022f9c9af4ad
+Douglas Christopher Wilson
+
+2018-06-22T18:00:17-04:00
+
+build: support Node.js 10.x
+@@E
+
+1	0	.travis.yml
+@@C 2685e660d7ce56835b9f9a954931022f9c9af4ad
+b42b8b307523aff0c646de5046ef9b5a169950f0
+Abhishek Biswal
+
+2018-02-23T12:19:45+05:30
+
+docs: add note for rest tools / servers in dynamic origin example
+closes #142
+@@E
+
+15	0	README.md
+@@C b42b8b307523aff0c646de5046ef9b5a169950f0
+8a1daf7772adcbd86ff90fc6879d462677abf634
+Daniel Sousa
+
+2018-02-10T02:25:20+00:00
+
+docs: improve readability on if-else statement
+closes #140
+@@E
+
+1	1	README.md
+@@C 8a1daf7772adcbd86ff90fc6879d462677abf634
+28996188f166d02594032e2713b76f5fe5cf9c67
+Eli Skeggs
+
+2018-06-22T10:18:12-07:00
+
+docs: fix typo in history
+closes #147
+@@E
+
+1	1	HISTORY.md
+@@C 28996188f166d02594032e2713b76f5fe5cf9c67
+533bae4c850b9cf5aa9c334b5bdbf1e631d2702c
+Douglas Christopher Wilson
+
+2018-04-08T00:02:27-04:00
+
+build: Node.js@8.11
+@@E
+
+1	1	.travis.yml
+@@C 533bae4c850b9cf5aa9c334b5bdbf1e631d2702c
+0fa727406fcfcc00f0d7c6bb0f9087b17d80f988
+Douglas Christopher Wilson
+
+2018-04-07T23:51:29-04:00
+
+build: Node.js@6.14
+@@E
+
+1	1	.travis.yml
+@@C 0fa727406fcfcc00f0d7c6bb0f9087b17d80f988
+91aba5b89719c36a029fdfff4c331a9bfbe8cbcb
+Douglas Christopher Wilson
+
+2018-04-07T23:38:03-04:00
+
+build: Node.js@4.9
+@@E
+
+1	1	.travis.yml
+@@C 91aba5b89719c36a029fdfff4c331a9bfbe8cbcb
+61f1e8179ac8838ffef6fa9462574fc6de587ed6
+Douglas Christopher Wilson
+
+2018-02-02T19:09:28-05:00
+
+tests: remove unused stub methods
+@@E
+
+0	11	test/test.js
+@@C 61f1e8179ac8838ffef6fa9462574fc6de587ed6
+bccff4dbbdace3323a6f42b96f93345a8e6eae30
+Douglas Christopher Wilson
+
+2018-01-26T15:44:26-05:00
+
+tests: use after to verify callback count
+@@E
+
+1	0	package.json
+32	22	test/test.js
+@@C bccff4dbbdace3323a6f42b96f93345a8e6eae30
+bd77108ad47d11db43d67fdf97dc6aea62975c67
+Douglas Christopher Wilson
+
+2018-01-26T15:38:32-05:00
+
+tests: fix test with assertions in wrong place
+@@E
+
+4	4	test/test.js
+@@C bd77108ad47d11db43d67fdf97dc6aea62975c67
+ed253ab6acff218199460f63d88fc7148bba082c
+Douglas Christopher Wilson
+
+2018-01-26T15:01:32-05:00
+
+tests: remove empty options from tests
+@@E
+
+10	20	test/test.js
+@@C ed253ab6acff218199460f63d88fc7148bba082c
+0f0ed85c91f0f1f98c2a48933913bc5ed86ed101
+Douglas Christopher Wilson
+
+2018-01-26T14:51:13-05:00
+
+tests: always take the method for fake request
+@@E
+
+40	54	test/test.js
+@@C 0f0ed85c91f0f1f98c2a48933913bc5ed86ed101
+78cd39f89aec1d5a890bbd5d671688b529c69769
+Douglas Christopher Wilson
+
+2018-01-26T13:46:36-05:00
+
+build: Node.js@8.9
+@@E
+
+1	1	.travis.yml
+@@C 78cd39f89aec1d5a890bbd5d671688b529c69769
+06b1f0a55301235d950fb4eba1417eff33a827c4
+Douglas Christopher Wilson
+
+2018-01-26T13:46:21-05:00
+
+build: Node.js@6.12
+@@E
+
+1	1	.travis.yml
+@@C 06b1f0a55301235d950fb4eba1417eff33a827c4
+04c12c0a3326ed2cf34dd37231cb68ff16e9d5a3
+Douglas Christopher Wilson
+
+2018-01-26T13:45:55-05:00
+
+build: express@4.16.2
+@@E
+
+1	1	package.json
+@@C 04c12c0a3326ed2cf34dd37231cb68ff16e9d5a3
+f087b416ae23bd31a493b20010f091988df47a0d
+Jonathan Chen
+
+2018-01-26T02:53:00-08:00
+
+docs: fix typo in history
+closes #138
+@@E
+
+1	1	HISTORY.md
+@@C f087b416ae23bd31a493b20010f091988df47a0d
+739dc112d722073ba5de8766913c1fd03282bcde
+Douglas Christopher Wilson
+
+2017-10-04T21:19:47-04:00
+
+build: add package files whitelist
+@@E
+
+7	0	package.json
+@@C 739dc112d722073ba5de8766913c1fd03282bcde
+60e4e368cd17a1130883173f41795cc46b2471dc
+Douglas Christopher Wilson
+
+2017-10-04T21:15:38-04:00
+
+docs: reformat license
+@@E
+
+17	4	LICENSE
+@@C 60e4e368cd17a1130883173f41795cc46b2471dc
+98f2ef4b7d24bd5b83272c7c275271c808fc4cb2
+Douglas Christopher Wilson
+
+2017-10-04T21:12:52-04:00
+
+tests: rename main test
+@@E
+
+0	0	test/{cors.js => test.js}
+@@C 98f2ef4b7d24bd5b83272c7c275271c808fc4cb2
+53405aaa76d6cb29d0a04d86ec4a6e2c71c4b38d
+Douglas Christopher Wilson
+
+2017-10-04T20:30:11-04:00
+
+tests: replace should with assert
+@@E
+
+0	1	package.json
+75	80	test/cors.js
+0	1	test/mocha.opts
+@@C 53405aaa76d6cb29d0a04d86ec4a6e2c71c4b38d
+9a240ea5ff22e631a23fd5563d6ebb534dde34c3
+Douglas Christopher Wilson
+
+2017-10-04T15:59:07-04:00
+
+lint: fix parens spacing
+@@E
+
+2	1	.eslintrc
+1	1	lib/index.js
+@@C 9a240ea5ff22e631a23fd5563d6ebb534dde34c3
+596fa6490e5271eae3dcd8ef7702d4e0d51760e1
+Douglas Christopher Wilson
+
+2017-10-04T13:09:31-04:00
+
+build: should@13.1.0
+@@E
+
+1	1	package.json
+@@C 596fa6490e5271eae3dcd8ef7702d4e0d51760e1
+be073a86b4b45f8f69ac4508336d89441f6642a2
+Douglas Christopher Wilson
+
+2017-10-04T13:06:43-04:00
+
+build: normalize package for npm
+@@E
+
+9	4	package.json
+@@C be073a86b4b45f8f69ac4508336d89441f6642a2
+28bc7edcbcce0adc65199d2a85b296151b411076
+Douglas Christopher Wilson
+
+2017-10-03T22:53:46-04:00
+
+tests: add test for exposedHeaders as string
+@@E
+
+19	1	test/cors.js
+@@C 28bc7edcbcce0adc65199d2a85b296151b411076
+045ec7bdf620f04a6df1258a1d1fffcf3b3e4bb7
+Douglas Christopher Wilson
+
+2017-10-03T22:52:56-04:00
+
+tests: add test for allowedHeaders as string
+@@E
+
+21	1	test/cors.js
+@@C 045ec7bdf620f04a6df1258a1d1fffcf3b3e4bb7
+c4f5092dcd13bbcd4c83bc7df8a315903d3e5c43
+Douglas Christopher Wilson
+
+2017-10-03T22:38:46-04:00
+
+tests: use supertest assertions
+@@E
+
+9	19	test/error-response.js
+14	30	test/example-app.js
+8	15	test/issue-2.js
+@@C c4f5092dcd13bbcd4c83bc7df8a315903d3e5c43
+78dd89495d1d26a9b5cacaf56465477f3cb8e415
+Douglas Christopher Wilson
+
+2017-10-03T22:20:24-04:00
+
+tests: remove unnecessary test
+@@E
+
+0	57	test/issue-31.js
+@@C 78dd89495d1d26a9b5cacaf56465477f3cb8e415
+250ef0b652dccd3500eecfcab026c0af42c02dcb
+Douglas Christopher Wilson
+
+2017-10-03T22:09:02-04:00
+
+build: mocha@3.5.3
+@@E
+
+1	1	package.json
+@@C 250ef0b652dccd3500eecfcab026c0af42c02dcb
+db6812a2864bbd0193e0674e6d43c7c7e1dfdf04
+Douglas Christopher Wilson
+
+2017-10-03T22:08:34-04:00
+
+build: express@4.16.1
+@@E
+
+1	1	package.json
+@@C db6812a2864bbd0193e0674e6d43c7c7e1dfdf04
+0176afa913db77b0dd12adfa60b29553abf57dac
+Douglas Christopher Wilson
+
+2017-10-03T22:08:08-04:00
+
+build: Node.js@8.6
+@@E
+
+1	1	.travis.yml
+@@C 0176afa913db77b0dd12adfa60b29553abf57dac
+5d7beadf5d0daa7cf7388e615549ccdf5bc2c2f1
+Chima Alaebo
+
+2017-09-27T00:08:49+01:00
+
+lint: remove unreachable code branch
+closes #129
+@@E
+
+1	1	lib/index.js
+@@C 5d7beadf5d0daa7cf7388e615549ccdf5bc2c2f1
+8a448ccbf888ea8148c3608d48f3b093c56da98b
+Douglas Christopher Wilson
+
+2017-08-25T23:28:44-04:00
+
+tests: remove unnecessary body-events test
+@@E
+
+0	1	package.json
+0	80	test/body-events.js
+@@C 8a448ccbf888ea8148c3608d48f3b093c56da98b
+27da845f6944d862b615271b8475e9112233e6c0
+Douglas Christopher Wilson
+
+2017-08-25T23:22:09-04:00
+
+tests: remove redundant basic-auth test
+@@E
+
+0	1	package.json
+0	39	test/basic-auth.js
+@@C 27da845f6944d862b615271b8475e9112233e6c0
+9bf20c150ddd1c155aef61925085be5645337719
+Douglas Christopher Wilson
+
+2017-08-25T23:17:31-04:00
+
+build: express@4.15.4
+@@E
+
+1	1	package.json
+@@C 9bf20c150ddd1c155aef61925085be5645337719
+3ce35a31e27df355d4e7dcbd0a32baf2a63f0d7e
+Douglas Christopher Wilson
+
+2017-08-25T23:14:04-04:00
+
+build: mocha@3.5.0
+@@E
+
+1	1	package.json
+@@C 3ce35a31e27df355d4e7dcbd0a32baf2a63f0d7e
+21ff501bae76d782f1bf11c482e39b7e1a55930b
+Douglas Christopher Wilson
+
+2017-08-25T23:09:35-04:00
+
+build: Node.js@8.4
+@@E
+
+1	1	.travis.yml
+@@C 21ff501bae76d782f1bf11c482e39b7e1a55930b
+0f2a8a5e75f65125bad2204c112ba8de80895c43
+Douglas Christopher Wilson
+
+2017-08-18T22:01:23-04:00
+
+build: use nyc for test coverage
+@@E
+
+3	2	.gitignore
+1	1	.travis.yml
+2	2	package.json
+@@C 0f2a8a5e75f65125bad2204c112ba8de80895c43
+00ce63a3fda7794c0e0e148fe4b9093bd75c811d
+Douglas Christopher Wilson
+
+2017-07-12T23:56:09-04:00
+
+build: body-parser@1.17.2
+@@E
+
+1	1	package.json
+@@C 00ce63a3fda7794c0e0e148fe4b9093bd75c811d
+e58e4bed552414ff2af5155dad38360b49c6991d
+Douglas Christopher Wilson
+
+2017-07-12T23:52:30-04:00
+
+build: eslint@2.13.1
+@@E
+
+2	2	.eslintrc
+5	5	lib/index.js
+1	1	package.json
+5	0	test/.eslintrc
+0	1	test/basic-auth.js
+0	1	test/body-events.js
+0	1	test/cors.js
+0	1	test/error-response.js
+0	1	test/example-app.js
+0	1	test/issue-2.js
+0	1	test/issue-31.js
+@@C e58e4bed552414ff2af5155dad38360b49c6991d
+c6ed038edc4a483096ded79ad9a0629e4ff79000
+Douglas Christopher Wilson
+
+2017-07-12T23:44:09-04:00
+
+build: supertest@1.2.0
+@@E
+
+1	1	package.json
+@@C c6ed038edc4a483096ded79ad9a0629e4ff79000
+d3304abbf08a840f35cec1a4c2167c951517dea0
+Douglas Christopher Wilson
+
+2017-07-12T22:48:14-04:00
+tag: v2.8.4
+2.8.4
+@@E
+
+2	2	HISTORY.md
+1	1	package.json
+@@C d3304abbf08a840f35cec1a4c2167c951517dea0
+386e82a22caa57415474f4578c786c04afd4db8c
+Benjamin Eidelman
+
+2017-07-12T20:48:24-03:00
+
+Work-around Safari bug in default pre-flight response
+fixes #52
+fixes #94
+fixes #120
+closes #121
+@@E
+
+5	0	HISTORY.md
+3	0	lib/index.js
+20	0	test/cors.js
+@@C 386e82a22caa57415474f4578c786c04afd4db8c
+5c1ac317afd043691146866fb6bd94c5462b09d1
+Douglas Christopher Wilson
+
+2017-06-26T23:49:01-04:00
+
+build: Node.js@8.1
+@@E
+
+1	1	.travis.yml
+@@C 5c1ac317afd043691146866fb6bd94c5462b09d1
+2f7743ee201da1f4d10cf3f19a6906da5bdfa123
+Douglas Christopher Wilson
+
+2017-06-26T23:45:12-04:00
+
+build: Node.js@6.11
+@@E
+
+1	1	.travis.yml
+@@C 2f7743ee201da1f4d10cf3f19a6906da5bdfa123
+6f28adb4b56f6ec7afcff13f2390df26c95438f5
+Douglas Christopher Wilson
+
+2017-05-31T00:49:06-04:00
+
+build: support Node.js 8.x
+@@E
+
+1	0	.gitignore
+3	0	.travis.yml
+@@C 6f28adb4b56f6ec7afcff13f2390df26c95438f5
+294c7504b72c346d186ba638025e8c3b4deed1e5
+Douglas Christopher Wilson
+
+2017-05-31T00:23:41-04:00
+
+build: cache node_modules on CI
+@@E
+
+7	0	.travis.yml
+@@C 294c7504b72c346d186ba638025e8c3b4deed1e5
+b4df28af9d64e8d6c9ee62608b992f3564ba2491
+Douglas Christopher Wilson
+
+2017-05-30T22:59:21-04:00
+
+build: use Travis CI container infrastructure
+@@E
+
+1	0	.travis.yml
+@@C b4df28af9d64e8d6c9ee62608b992f3564ba2491
+70f0d40d5b54495172874586d18473df96591d2a
+Douglas Christopher Wilson
+
+2017-05-30T22:45:09-04:00
+
+build: pin Node.js versions to minor
+@@E
+
+3	3	.travis.yml
+@@C 70f0d40d5b54495172874586d18473df96591d2a
+127d67ccb5d02559709bde1747a48c0a0fef4176
+Douglas Christopher Wilson
+
+2017-05-30T22:19:39-04:00
+
+build: mocha@3.4.2
+@@E
+
+1	1	package.json
+@@C 127d67ccb5d02559709bde1747a48c0a0fef4176
+0fd2ec2d1b79b68fafa6798030af6d10622f9144
+Douglas Christopher Wilson
+
+2017-05-30T22:15:34-04:00
+
+build: supertest@3.0.0
+@@E
+
+1	1	package.json
+@@C 0fd2ec2d1b79b68fafa6798030af6d10622f9144
+90a7881d8bf9c273ca9183e3ca95f74ce9f5aee2
+Douglas Christopher Wilson
+
+2017-05-30T22:09:34-04:00
+
+build: should@11.2.1
+@@E
+
+1	1	package.json
+@@C 90a7881d8bf9c273ca9183e3ca95f74ce9f5aee2
+4fdbe3e71f52b01f3d7dfaf58576352ecac09d80
+Douglas Christopher Wilson
+
+2017-03-29T22:55:30-04:00
+tag: v2.8.3
+2.8.3
+@@E
+
+2	2	HISTORY.md
+1	1	package.json
+@@C 4fdbe3e71f52b01f3d7dfaf58576352ecac09d80
+d603fdcc498aa1e34a81f2367cfd3eed06baad98
+Douglas Christopher Wilson
+
+2017-03-29T22:53:27-04:00
+
+docs: add partial history
+closes #111
+@@E
+
+48	0	HISTORY.md
+@@C d603fdcc498aa1e34a81f2367cfd3eed06baad98
+2c4e64718f08f5e2e7a9462c02b70863a42b9a1b
+Douglas Christopher Wilson
+
+2017-03-29T22:20:24-04:00
+
+Fix error when options delegate missing "methods" option
+fixes #112
+@@E
+
+5	9	lib/index.js
+23	0	test/cors.js
+@@C 2c4e64718f08f5e2e7a9462c02b70863a42b9a1b
+075c4b51452542f52ad21898ec781f725c84934d
+Troy Goode
+
+2017-03-28T17:56:54-07:00
+tag: v2.8.2
+bump to 2.8.2
+@@E
+
+1	1	package.json
+@@C 075c4b51452542f52ad21898ec781f725c84934d
+6d2ff29585ee2cf98b65b382393dd8530bdef43f
+Douglas Christopher Wilson
+
+2017-03-26T02:04:04-04:00
+
+Send "Vary: Access-Control-Request-Headers" when dynamic allowedHeaders
+fixes #61
+@@E
+
+17	10	lib/index.js
+4	0	test/cors.js
+@@C 6d2ff29585ee2cf98b65b382393dd8530bdef43f
+72e75175201a9b5580498a35a41b898a23a588b9
+Tomek Kopczuk
+
+2017-03-02T09:16:55+01:00
+
+Send "Vary: Origin" when using regular expressions
+closes #105
+fixes #106
+@@E
+
+4	6	lib/index.js
+2	1	test/cors.js
+@@C 72e75175201a9b5580498a35a41b898a23a588b9
+f66e8a0ead41ba3d7b6e3f11c5fd242f27976cad
+Douglas Christopher Wilson
+
+2017-03-26T01:30:42-04:00
+
+tests: add test for empty list of exposed headers
+@@E
+
+18	0	test/cors.js
+@@C f66e8a0ead41ba3d7b6e3f11c5fd242f27976cad
+5ddd7fed5430ec6b953dc56203864558bdc8f45f
+Douglas Christopher Wilson
+
+2017-03-26T01:16:37-04:00
+
+build: add coverage reporting
+@@E
+
+1	1	.gitignore
+3	0	.travis.yml
+3	0	README.md
+2	1	package.json
+@@C 5ddd7fed5430ec6b953dc56203864558bdc8f45f
+b15b4761ca2b34092adad870a356a2d85b9c264e
+Douglas Christopher Wilson
+
+2017-03-26T00:40:48-04:00
+
+tests: set express to test mode for tests
+@@E
+
+1	0	test/mocha.opts
+2	0	test/support/env.js
+@@C b15b4761ca2b34092adad870a356a2d85b9c264e
+57d281166d61365411f72c25a204af75294ffe8c
+Douglas Christopher Wilson
+
+2017-03-26T00:26:33-04:00
+
+build: use shorthand package repository format
+@@E
+
+1	6	package.json
+@@C 57d281166d61365411f72c25a204af75294ffe8c
+fd14894e5fbd34e79bc40924fdc3e7902d132ddf
+Douglas Christopher Wilson
+
+2017-03-26T00:24:54-04:00
+
+build: remove author from package contributors
+@@E
+
+0	7	package.json
+@@C fd14894e5fbd34e79bc40924fdc3e7902d132ddf
+4868d5215c2fbff6a6e16f7059a5c47ce0493c50
+Douglas Christopher Wilson
+
+2017-03-26T00:21:58-04:00
+
+build: use shorter package description
+@@E
+
+1	1	package.json
+@@C 4868d5215c2fbff6a6e16f7059a5c47ce0493c50
+a12a7090668e6486e11122275586c01f42738dc3
+Douglas Christopher Wilson
+
+2017-03-26T00:18:04-04:00
+
+docs: remove old badge from contributing
+@@E
+
+0	2	CONTRIBUTING.md
+@@C a12a7090668e6486e11122275586c01f42738dc3
+f3f0d149a40520c7282dda4cc09b10532c54e690
+Douglas Christopher Wilson
+
+2017-03-26T00:11:30-04:00
+
+docs: use standard badge set instead of nodeICO
+@@E
+
+11	3	README.md
+@@C f3f0d149a40520c7282dda4cc09b10532c54e690
+456122b796457691d2011477569ccbcd2ec9b4cc
+Douglas Christopher Wilson
+
+2017-03-26T00:05:23-04:00
+
+build: update package scripts to work cross platform
+@@E
+
+2	2	package.json
+@@C 456122b796457691d2011477569ccbcd2ec9b4cc
+f70eeb21cb9ab29530e5c447cd74a0452ecf01a5
+Douglas Christopher Wilson
+
+2017-03-26T00:01:20-04:00
+
+docs: docs: add preamble to installation section
+@@E
+
+5	1	README.md
+@@C f70eeb21cb9ab29530e5c447cd74a0452ecf01a5
+f2b68dbd5e8af0987d6968bf5cad38856e069693
+Douglas Christopher Wilson
+
+2017-03-26T00:00:27-04:00
+
+docs: update style on installation block
+@@E
+
+1	1	README.md
+@@C f2b68dbd5e8af0987d6968bf5cad38856e069693
+2a062c410be705991aed35ebff2014cfdaa02259
+Douglas Christopher Wilson
+
+2017-03-25T23:49:57-04:00
+
+docs: remove code block from header
+@@E
+
+1	1	README.md
+@@C 2a062c410be705991aed35ebff2014cfdaa02259
+e0115b0554346aded086935b04f99333a5c200ce
+Douglas Christopher Wilson
+
+2017-03-25T23:49:03-04:00
+
+build: test against LTS versions
+@@E
+
+2	0	.travis.yml
+@@C e0115b0554346aded086935b04f99333a5c200ce
+c49d01e84b9a8dff7fd3ec9991250be6aaa566f8
+Saad Tazi
+
+2017-02-07T19:22:17-05:00
+
+Fix error when frozen options are passed
+fixes #99
+closes #100
+@@E
+
+4	13	lib/index.js
+1	0	package.json
+9	0	test/cors.js
+@@C c49d01e84b9a8dff7fd3ec9991250be6aaa566f8
+e5fe9c8714c08f9a22627ff785f4457d04d8114f
+Cameron Spear
+
+2017-01-20T12:10:31-08:00
+
+docs: fix dynamic origin example passing string as error
+closes #96
+@@E
+
+5	2	README.md
+@@C e5fe9c8714c08f9a22627ff785f4457d04d8114f
+f13f8d09c2f4126498858322a872a9b29af72477
+Chris Bujok
+
+2017-03-22T22:34:23+01:00
+
+docs: indent the origin options in readme
+closes #107
+@@E
+
+5	5	README.md
+@@C f13f8d09c2f4126498858322a872a9b29af72477
+b6dac7f4be095c5c88ab2835712a6c99de510547
+Douglas Christopher Wilson
+
+2017-03-22T22:29:24-04:00
+
+tests: update test condition for latest Express
+@@E
+
+1	1	test/error-response.js
+@@C b6dac7f4be095c5c88ab2835712a6c99de510547
+73d07b33330cf0b6121e8491a130f2e89dd0a40d 815c7c6694e3065afe5164053d524f9a1aa54e2a
+Troy Goode
+
+2016-12-29T14:08:35-08:00
+
+Merge pull request #93 from LinusU/patch-1
+Follow standard style in readme@@E
+@@C 73d07b33330cf0b6121e8491a130f2e89dd0a40d
+458804a9ebd71a205a22d41da60f4cc5502a7776 393c4434301a2aba013ea512d0338d2a039734f8
+Troy Goode
+
+2016-12-29T08:19:29-08:00
+
+Merge pull request #95 from jrnail23/master
+add optionsSuccessStatus to config options docs@@E
+@@C 393c4434301a2aba013ea512d0338d2a039734f8
+458804a9ebd71a205a22d41da60f4cc5502a7776
+James Nail
+
+2016-12-28T12:55:35-05:00
+
+add optionsSuccessStatus to config options docs
+@@E
+
+3	1	README.md
+@@C 815c7c6694e3065afe5164053d524f9a1aa54e2a
+458804a9ebd71a205a22d41da60f4cc5502a7776
+Linus Unnebäck
+
+2016-11-07T23:44:25+01:00
+
+Follow standard style in readme
+@@E
+
+65	65	README.md
+@@C 458804a9ebd71a205a22d41da60f4cc5502a7776
+18801f13b1fe7a8366a7ccafd54a7c69c97d2756
+Troy Goode
+
+2016-09-08T13:36:04-07:00
+tag: v2.8.1
+rev to 2.8.1
+@@E
+
+1	1	package.json
+@@C 18801f13b1fe7a8366a7ccafd54a7c69c97d2756
+886532f528c70ed393464e1325d351943a3487c7 1a1a86af9eb9730c354d71a7a2195afe2dfaf571
+Troy Goode
+
+2016-08-25T20:12:30+02:00
+
+Merge pull request #86 from akulnurislam/patch-1
+Update README.md@@E
+@@C 886532f528c70ed393464e1325d351943a3487c7
+5dae6d8caf405c8f7fb1a094f964c712f62d214e e9c766d422863400a92c99a0dd6088d4ac9b44b2
+Troy Goode
+
+2016-08-25T20:12:12+02:00
+
+Merge pull request #85 from kwizzn/typofix
+Typo fix@@E
+@@C 1a1a86af9eb9730c354d71a7a2195afe2dfaf571
+5dae6d8caf405c8f7fb1a094f964c712f62d214e
+akul nurislamimanudin
+
+2016-08-25T21:50:30+07:00
+
+Update README.md
+@@E
+
+1	1	README.md
+@@C e9c766d422863400a92c99a0dd6088d4ac9b44b2
+5dae6d8caf405c8f7fb1a094f964c712f62d214e
+Chris Neuhäuser
+
+2016-08-25T16:32:20+02:00
+
+Typo fix
+@@E
+
+1	1	README.md
+@@C 5dae6d8caf405c8f7fb1a094f964c712f62d214e
+6568976a0c2948ba602d0f20205a5b33c6f2faea
+Troy Goode
+
+2016-08-23T20:11:13+02:00
+tag: v2.8.0
+fix #66 #73; publish as 2.8.0
+@@E
+
+2	1	README.md
+3	2	lib/index.js
+1	1	package.json
+20	0	test/cors.js
+@@C 6568976a0c2948ba602d0f20205a5b33c6f2faea
+85bec19fea6107476b5752ee8333bbb49179fa7e
+Troy Goode
+
+2016-08-23T19:55:02+02:00
+tag: v2.7.2
+publish 2.7.2
+@@E
+
+1	1	package.json
+@@C 85bec19fea6107476b5752ee8333bbb49179fa7e
+a0fc8f3cbb4178aaec3075243689dafd16ea9b65 a9c0b9a604dfd4590dc2f7d03a5cdf1785b4ef03
+Troy Goode
+
+2016-08-23T19:46:57+02:00
+
+Merge pull request #74 from focusaurus/max-age-doc-fix
+fix docs and tests for Access-Control-Max-Age@@E
+@@C a0fc8f3cbb4178aaec3075243689dafd16ea9b65
+3253923e406a97c099f55294b73729d31a1c3d7d a808888ea22e6c8d216c2fb4c0d373a765715dd2
+Troy Goode
+
+2016-08-23T19:46:18+02:00
+
+Merge pull request #78 from ErisDS/named-middleware
+Provide name for currently anonymous middleware function@@E
+@@C 3253923e406a97c099f55294b73729d31a1c3d7d
+cebfccb4ba931db426db07a4740cee9b1d9a284f e067cf50a8669120807cc4ba19bc4741a7c092a7
+Troy Goode
+
+2016-08-23T19:45:43+02:00
+
+Merge pull request #77 from a0viedo/patch-1
+link build badge to master branch@@E
+@@C cebfccb4ba931db426db07a4740cee9b1d9a284f
+999af0fa9dce784403e1bb63ccb1f4536549fa7d 9c0c6a3291f5c2eb62caf7c9d0c5d77318a3148f
+Troy Goode
+
+2016-08-23T19:43:06+02:00
+
+Merge pull request #69 from stevenp/master
+Update README to fix incorrect example@@E
+@@C a808888ea22e6c8d216c2fb4c0d373a765715dd2
+999af0fa9dce784403e1bb63ccb1f4536549fa7d
+Hannah Wolfe
+
+2016-05-22T15:55:52+01:00
+
+Name currently anonymous middleware function
+- providing a name makes debugging & memory inspection much easier :)
+@@E
+
+1	1	lib/index.js
+@@C e067cf50a8669120807cc4ba19bc4741a7c092a7
+999af0fa9dce784403e1bb63ccb1f4536549fa7d
+Alejandro Oviedo
+
+2016-05-17T11:10:08-03:00
+
+link build badge to master branch
+and change it to svg@@E
+
+1	1	README.md
+@@C a9c0b9a604dfd4590dc2f7d03a5cdf1785b4ef03
+999af0fa9dce784403e1bb63ccb1f4536549fa7d
+Peter Lyons
+
+2016-04-19T13:50:10-06:00
+
+fix docs and tests for Access-Control-Max-Age
+Code had incorrect header name Access-Control-Allow-Max-Age
+in several places
+
+https://www.w3.org/TR/cors/#http-access-control-max-age
+
+Follows through on changes initially from #13
+@@E
+
+2	2	README.md
+5	5	test/cors.js
+@@C 9c0c6a3291f5c2eb62caf7c9d0c5d77318a3148f
+999af0fa9dce784403e1bb63ccb1f4536549fa7d
+stevenp
+
+2016-02-19T15:55:02-06:00
+
+Update README to fix incorrect example
+@@E
+
+1	1	README.md
+@@C 999af0fa9dce784403e1bb63ccb1f4536549fa7d
+f0ba539aeb4accc9d2832d3728a394cce30c9d73
+Troy Goode
+
+2015-08-28T08:24:16-07:00
+
+Update README.md
+@@E
+
+3	3	README.md
+@@C f0ba539aeb4accc9d2832d3728a394cce30c9d73
+a28c7b26be85c2762cc7950f7dcaf7340771b9ad
+Troy Goode
+
+2015-08-28T08:23:26-07:00
+
+close #59
+@@E
+
+10	0	README.md
+@@C a28c7b26be85c2762cc7950f7dcaf7340771b9ad
+0938ce0b4014ae81e6ac7c87a58cdebf7ad7f029 ddc7d03e12db8e74d44b73aa6136b90b2bd25640
+Troy Goode
+
+2015-07-20T00:16:11-07:00
+
+Merge pull request #53 from telepharm/fixstrictobject
+fix strict mode for node version past 0.10@@E
+@@C ddc7d03e12db8e74d44b73aa6136b90b2bd25640
+f5791b3fe3f8abeb24d035cece394adb2af24596
+jordandenison
+
+2015-06-22T16:47:18+00:00
+
+fix tests
+@@E
+
+1	1	lib/index.js
+@@C f5791b3fe3f8abeb24d035cece394adb2af24596
+0938ce0b4014ae81e6ac7c87a58cdebf7ad7f029
+jordandenison
+
+2015-06-11T19:26:21+00:00
+
+set param to object when non object passed in to middlewareWrapper to fix issue with strict mode
+@@E
+
+1	1	lib/index.js
+@@C 0938ce0b4014ae81e6ac7c87a58cdebf7ad7f029
+bef1a97c22a3f15cb23ab2d9cf8e7e3f7134e107 6b0957bea29cd9a5251d3b94f7c29b7294feebc4
+Troy Goode
+
+2015-05-30T12:47:01-07:00
+
+Merge pull request #51 from etiktin/master
+Update README.md@@E
+@@C 6b0957bea29cd9a5251d3b94f7c29b7294feebc4
+6ffc7c06c9dd1901c4aba9de139b35e730d26ab6
+Eran Tiktin
+
+2015-05-30T19:41:37+03:00
+
+Updat README.md
+Fixed the indentation for `origin` documentation.@@E
+
+5	5	README.md
+@@C 6ffc7c06c9dd1901c4aba9de139b35e730d26ab6
+105ca071dbacba143a06bebee9e4de2c3dd494a6
+Eran Tiktin
+
+2015-05-30T19:32:24+03:00
+
+Updat README.md
+Trying to make the `origin` documentation clearer.@@E
+
+7	2	README.md
+@@C 105ca071dbacba143a06bebee9e4de2c3dd494a6
+9959d2e4301bfb76e150c1c65e5ecd28924269fb bef1a97c22a3f15cb23ab2d9cf8e7e3f7134e107
+Eran Tiktin
+
+2015-05-30T18:37:24+03:00
+
+Merge pull request #1 from expressjs/master
+Update from original@@E
+@@C bef1a97c22a3f15cb23ab2d9cf8e7e3f7134e107
+8ec22a9b86f71389264cd961f567e72cf7db83ca
+Troy Goode
+
+2015-05-28T16:17:04-07:00
+tag: v2.7.1
+update to expressjs/cors from troygoode/node-cors
+@@E
+
+1	1	README.md
+4	4	package.json
+@@C 8ec22a9b86f71389264cd961f567e72cf7db83ca
+fcd2b56ac3fca05b05ca6f6b39fd0dc2587ec76b
+Troy Goode
+
+2015-05-28T16:02:42-07:00
+tag: v2.7.0
+#42: now passing all tests again
+@@E
+
+0	1	CONTRIBUTING.md
+1	1	README.md
+35	28	lib/index.js
+15	0	test/cors.js
+@@C fcd2b56ac3fca05b05ca6f6b39fd0dc2587ec76b
+8277075a12dc0bf4b2822273877b2d49cb060990
+Troy Goode
+
+2015-05-28T15:35:32-07:00
+
+issue #42: (WIP) switch to ESLint; clean up
+@@E
+
+9	0	.eslintrc
+13	17	lib/index.js
+10	10	package.json
+4	8	test/basic-auth.js
+4	10	test/body-events.js
+7	13	test/cors.js
+4	14	test/error-response.js
+4	10	test/example-app.js
+4	8	test/issue-2.js
+6	8	test/issue-31.js
+@@C 8277075a12dc0bf4b2822273877b2d49cb060990
+e64e854bb3bb8a4f1aa68496eba1ac8d9a26cea9
+Alejandro Caravaca Puchades
+
+2015-05-28T22:58:26+02:00
+
+Respect two-spaces indentation
+@@E
+
+5	5	lib/index.js
+@@C e64e854bb3bb8a4f1aa68496eba1ac8d9a26cea9
+be55bc585d1fe250a4805156c0060e33ddfb67a6
+Alejandro Caravaca Puchades
+
+2015-05-28T22:43:16+02:00
+
+Allow array of matching conditions as options.origin
+@@E
+
+34	13	lib/index.js
+13	0	test/cors.js
+@@C be55bc585d1fe250a4805156c0060e33ddfb67a6
+115785e2c481d588974eedea6cd2833a936a7e2e
+Alejandro Caravaca Puchades
+
+2015-05-28T12:03:11+02:00
+
+RegExp unit test added and fixed typo
+@@E
+
+1	1	lib/index.js
+12	1	test/cors.js
+@@C 115785e2c481d588974eedea6cd2833a936a7e2e
+39c9f29782714cd465b216013bd42e92e4d70c41
+Alejandro Caravaca Puchades
+
+2015-05-27T16:40:04+02:00
+
+Use RegExp#test vs String#match
+@@E
+
+1	1	lib/index.js
+@@C 39c9f29782714cd465b216013bd42e92e4d70c41
+42cae8e6ddcf0640d74483eb756f5b59333c2a50
+alex94puchades
+
+2015-05-26T16:42:30+02:00
+
+Allow regexp as options.origin
+@@E
+
+20	10	lib/index.js
+@@C 42cae8e6ddcf0640d74483eb756f5b59333c2a50
+66203bf1fab4febc4f8c7e74758deb9942906828
+Troy Goode
+
+2015-05-28T01:29:58-07:00
+tag: v2.6.1
+bump to v2.6.1
+@@E
+
+1	1	package.json
+@@C 66203bf1fab4febc4f8c7e74758deb9942906828
+0e0f1e89d2c818f7a196b1396a18a08da9c10079 c915bcf2daa0b709e22de861f6b52b0e7eafae69
+Troy Goode
+
+2015-05-28T01:26:15-07:00
+
+Merge pull request #44 from twistedstream/patch-1
+Add missing end single quotes to README@@E
+@@C 0e0f1e89d2c818f7a196b1396a18a08da9c10079
+e56aad29cbe9a4e06ef1c5c2be17e6a4f497a90a f32ac88b89b4ea8ace56547c72ac8ca5cf060a5e
+Troy Goode
+
+2015-05-28T01:25:39-07:00
+
+Merge pull request #46 from pgilad/patch-1
+update license attribute@@E
+@@C f32ac88b89b4ea8ace56547c72ac8ca5cf060a5e
+e56aad29cbe9a4e06ef1c5c2be17e6a4f497a90a
+Gilad Peleg
+
+2015-05-19T13:26:31+03:00
+
+update license attribute
+specifying the type and URL is deprecated:
+
+https://docs.npmjs.com/files/package.json#license
+http://npm1k.org/@@E
+
+1	3	package.json
+@@C c915bcf2daa0b709e22de861f6b52b0e7eafae69
+e56aad29cbe9a4e06ef1c5c2be17e6a4f497a90a
+Peter Stromquist
+
+2015-05-12T10:19:21-05:00
+
+Add missing end single quotes to README
+@@E
+
+2	2	README.md
+@@C e56aad29cbe9a4e06ef1c5c2be17e6a4f497a90a
+0d93d08270da696a88fd892392e63c650c09cdb5
+Troy Goode
+
+2015-04-27T11:49:49-07:00
+tag: v2.6.0
+bump version
+@@E
+
+1	1	package.json
+@@C 0d93d08270da696a88fd892392e63c650c09cdb5
+66381a909284dbfe9216c30a05ed0967267416ca 77ebab22b5abe707783399807c9514541a523cfd
+Troy Goode
+
+2015-04-27T00:11:54+01:00
+
+Merge pull request #41 from DracoBlue/add-exposed-headers-to-options-request
+Add exposed headers to non-CORS OPTIONS request@@E
+@@C 77ebab22b5abe707783399807c9514541a523cfd
+66381a909284dbfe9216c30a05ed0967267416ca
+DracoBlue
+
+2015-04-20T19:01:24+02:00
+
+Add exposed headers to OPTIONS request
+@@E
+
+1	0	lib/index.js
+@@C 66381a909284dbfe9216c30a05ed0967267416ca
+71d7d26fd228435fa3613a16b9abc72ea8952e80 a14f3bca9c715dc69268fbf823af4b02e044703c
+Troy Goode
+
+2015-04-15T17:58:55-07:00
+
+Merge pull request #39 from etiktin/fix_vary_for_wildcard
+Fix "Vary: origin" header added for "*"@@E
+@@C 71d7d26fd228435fa3613a16b9abc72ea8952e80
+9959d2e4301bfb76e150c1c65e5ecd28924269fb f4dcdf24b7a25a62d77079a85c761630ea39ac98
+Troy Goode
+
+2015-04-15T17:58:12-07:00
+
+Merge pull request #40 from maxlaverse/master
+Allow CORS module to forward preflights request to the next() handler@@E
+@@C f4dcdf24b7a25a62d77079a85c761630ea39ac98
+9959d2e4301bfb76e150c1c65e5ecd28924269fb
+max.laverse
+
+2015-04-15T10:12:23+02:00
+
+Allow CORS module to pass the preflight request to the next() handler
+@@E
+
+1	0	README.md
+12	3	lib/index.js
+19	0	test/cors.js
+@@C a14f3bca9c715dc69268fbf823af4b02e044703c
+9959d2e4301bfb76e150c1c65e5ecd28924269fb
+Eran Tiktin
+
+2015-03-22T21:05:54+02:00
+
+Fix "Vary: origin" header added for "*"
+The "Vary: origin" header should be added only for specific origins, but
+currently the code adds it also to the wildcard origin ("*"). This would
+happen even if you called cors() without options, because the default
+origin is "*".
+The issue is with the first condition in the configureOrigin function.
+If origin is not falsy vary will be added. To fix this I just expanded
+the condition to check if the origin is "*".
+@@E
+
+1	1	lib/index.js
+@@C 9959d2e4301bfb76e150c1c65e5ecd28924269fb
+d7d8c79b1e5f9d4b3117db98e9ced80761b8dfda
+Troy Goode
+
+2015-01-20T13:49:32-08:00
+tag: v2.5.3
+bump to v2.5.3
+@@E
+
+1	1	package.json
+@@C d7d8c79b1e5f9d4b3117db98e9ced80761b8dfda
+fee800f0dc13a1df5b696035f09c43b8c714371b da7f833bf56d7dfbf7998bb9128aa8d809697365
+Troy Goode
+
+2015-01-20T13:48:15-08:00
+
+Merge pull request #35 from raymondfeng/master
+Optimize applyHeaders by removing the closure@@E
+@@C da7f833bf56d7dfbf7998bb9128aa8d809697365
+fee800f0dc13a1df5b696035f09c43b8c714371b
+Raymond Feng
+
+2015-01-13T15:56:12-08:00
+
+Optimize applyHeaders by removing the closure
+@@E
+
+16	15	lib/index.js
+@@C fee800f0dc13a1df5b696035f09c43b8c714371b
+165f35e8a289e36caefc92131e8f874560bd8ce6
+Troy Goode
+
+2014-11-09T21:50:12-08:00
+tag: v2.5.2
+#33: fix bug that dropped support for non-Express apps in #30
+@@E
+
+20	20	lib/index.js
+1	1	package.json
+@@C 165f35e8a289e36caefc92131e8f874560bd8ce6
+aaa1a4ed102ab3c91fe6b5ff5a0a07733e276fff
+Troy Goode
+
+2014-11-07T11:05:35-08:00
+tag: v2.5.1
+#30: use the vary module
+@@E
+
+11	16	lib/index.js
+37	35	package.json
+23	1	test/cors.js
+@@C aaa1a4ed102ab3c91fe6b5ff5a0a07733e276fff
+0aca42ec76993c612abf38cae27d096172c66fe5
+Troy Goode
+
+2014-11-01T12:11:31-07:00
+
+#31: reproduction attempt
+@@E
+
+1	1	test/error-response.js
+2	2	test/example-app.js
+60	0	test/issue-31.js
+@@C 0aca42ec76993c612abf38cae27d096172c66fe5
+b0e3ae3528a6e8cb1dfabb0c1d779f3b8f396f56
+Troy Goode
+
+2014-10-23T14:36:18-07:00
+tag: v2.5.0
+bump to v2.5.0
+@@E
+
+1	1	package.json
+@@C b0e3ae3528a6e8cb1dfabb0c1d779f3b8f396f56
+210446e8882dd599e2f9526d048b82018f77b48b 37ca05dbf0edeaa2fa668df11b7ba7e64dd3addd
+Troy Goode
+
+2014-10-23T14:34:59-07:00
+
+Merge pull request #30 from Soarez/master
+add vary origin header for specifc origins@@E
+@@C 37ca05dbf0edeaa2fa668df11b7ba7e64dd3addd
+210446e8882dd599e2f9526d048b82018f77b48b
+Igor Soarez
+
+2014-10-22T19:12:26+01:00
+
+add vary origin header for specifc origins
+If the server specifies an origin host rather than "*", then it must
+also include Origin in the Vary response header to indicate to clients
+that server responses will differ based on the value of the Origin
+request header.
+
+https://developer.mozilla.org/en-US/docs/Web/HTTP/Access_control_CORS#Access-Control-Allow-Origin
+@@E
+
+22	8	lib/index.js
+18	0	test/cors.js
+@@C 210446e8882dd599e2f9526d048b82018f77b48b
+f19c52fa7ba7d2aaf5e1973dbe02204c978137a7
+Troy Goode
+
+2014-09-13T17:06:20-05:00
+tag: v2.4.2
+bump to 2.4.2
+@@E
+
+1	1	package.json
+@@C f19c52fa7ba7d2aaf5e1973dbe02204c978137a7
+f97589289b153b22c771448090f391bdf71f0be5 13158462b260b66da77de4c41fbb43e991d8a748
+Troy Goode
+
+2014-09-13T17:05:37-05:00
+
+Merge pull request #29 from johanneswuerbach/patch-1
+Removed npm version requirement@@E
+@@C 13158462b260b66da77de4c41fbb43e991d8a748
+f97589289b153b22c771448090f391bdf71f0be5
+Johannes Würbach
+
+2014-09-13T13:27:11-07:00
+
+Don't require a specific npm version
+As cors is not using the npm api directly and npm v2.0.0 was just released, I think its better to drop the npm requirement.@@E
+
+1	2	package.json
+@@C f97589289b153b22c771448090f391bdf71f0be5
+ae72c86d7cb96ba85bf523d953575a8dd822ad08
+Troy Goode
+
+2014-07-09T13:00:27-07:00
+
+more error response testing for #26
+@@E
+
+11	13	test/basic-auth.js
+57	13	test/error-response.js
+@@C ae72c86d7cb96ba85bf523d953575a8dd822ad08
+bf4d8b05c3c5d62c15b0c101bc9bf6145fff8648
+Troy Goode
+
+2014-07-09T12:54:49-07:00
+
+add test trying to replicate #26
+@@E
+
+1	0	test/basic-auth.js
+43	0	test/error-response.js
+@@C bf4d8b05c3c5d62c15b0c101bc9bf6145fff8648
+893cf2cf93a0a6825944109552a35df827ea2106
+Troy Goode
+
+2014-07-08T20:46:19-07:00
+
+testing for #25
+@@E
+
+2	1	package.json
+45	0	test/basic-auth.js
+@@C 893cf2cf93a0a6825944109552a35df827ea2106
+9af79275f43e88994be47e8d7f5c965b11e87edb
+Troy Goode
+
+2014-07-05T17:25:20-07:00
+tag: v2.4.1
+forgot another pause/resume pair
+@@E
+
+0	2	lib/index.js
+1	1	package.json
+@@C 9af79275f43e88994be47e8d7f5c965b11e87edb
+0c843f9f56399902ab713c4045fd1dbf1603da27
+Troy Goode
+
+2014-07-05T11:47:17-07:00
+tag: v2.4.0
+fix #6 fix #19 fix #20. bump to 2.4.0
+@@E
+
+0	2	lib/index.js
+3	2	package.json
+87	0	test/body-events.js
+@@C 0c843f9f56399902ab713c4045fd1dbf1603da27
+c78ed4285d59cf7a7835e33326eb63707bc1705a
+Troy Goode
+
+2014-07-05T11:35:51-07:00
+
+fix lint errors
+@@E
+
+1	1	lib/index.js
+5	6	test/cors.js
+@@C c78ed4285d59cf7a7835e33326eb63707bc1705a
+c5dd095967decbcd6fdb2aee3508ffd3d194e5cc
+Troy Goode
+
+2014-07-05T11:26:09-07:00
+tag: v2.3.2
+Express 4+ support. fix #21. bump to 2.3.2
+@@E
+
+0	1	README.md
+6	1	lib/index.js
+4	4	package.json
+3	3	test/example-app.js
+@@C c5dd095967decbcd6fdb2aee3508ffd3d194e5cc
+6f607e391ec05ba562195f7d7d8854d1d2dcfa84 e456c51b54fc281b72eee3ffd7a3003f3061f44a
+Troy Goode
+
+2014-07-05T11:12:59-07:00
+
+Merge pull request #23 from shane-tomlinson/issue-22-normalize-method-names
+fix: Normalize method names to use uppercase before comparison.@@E
+@@C e456c51b54fc281b72eee3ffd7a3003f3061f44a
+6f607e391ec05ba562195f7d7d8854d1d2dcfa84
+Shane Tomlinson
+
+2014-06-07T10:46:44+01:00
+
+fix: Normalize method names to use uppercase before comparison.
+fixes #22
+@@E
+
+2	1	lib/index.js
+20	0	test/cors.js
+@@C 6f607e391ec05ba562195f7d7d8854d1d2dcfa84
+581ac89567e04b7451f6a8a560bd833fbd8f36f2
+Troy Goode
+
+2014-05-12T16:17:13-07:00
+tag: v2.3.1
+bump to 2.3.1
+@@E
+
+1	1	package.json
+@@C 581ac89567e04b7451f6a8a560bd833fbd8f36f2
+cead8b3d881b0618443819fe82565dcd71312920 3100a7cfb7b45b4e2c3f61c25d99ad39264a3a69
+Troy Goode
+
+2014-05-12T16:16:35-07:00
+
+Merge pull request #18 from albertoleal/Issue_DoNotOverrideOptionsOrigin
+Origin callback should not be overridden@@E
+@@C 3100a7cfb7b45b4e2c3f61c25d99ad39264a3a69
+cead8b3d881b0618443819fe82565dcd71312920
+Alberto Leal
+
+2014-05-12T17:54:47-03:00
+
+Bug fix. Do not override options.origin callback.
+@@E
+
+3	2	lib/index.js
+37	2	test/cors.js
+@@C cead8b3d881b0618443819fe82565dcd71312920
+cabfac982d8f28fd30ad1b83c8ac3828ab2f1035
+Troy Goode
+
+2014-05-06T15:48:41-07:00
+
+trying to fix travisci issue
+@@E
+
+1	1	.travis.yml
+@@C cabfac982d8f28fd30ad1b83c8ac3828ab2f1035
+ea62c4d301cda2d831c9e89759baf6122059f28d
+Troy Goode
+
+2014-05-06T15:46:42-07:00
+
+trying to fix travisci issue
+@@E
+
+1	1	package.json
+@@C ea62c4d301cda2d831c9e89759baf6122059f28d
+d402c4362e58937299cb6482e4b8cf430dda8c14
+Troy Goode
+
+2014-05-06T15:37:43-07:00
+
+trying to fix travisci issue
+@@E
+
+2	1	package.json
+@@C d402c4362e58937299cb6482e4b8cf430dda8c14
+3a285f70c898853810410680e8582c9490fe6606
+Troy Goode
+
+2014-05-06T15:33:00-07:00
+tag: v2.3.0
+bump npm version to 2.3
+@@E
+
+6	6	package.json
+@@C 3a285f70c898853810410680e8582c9490fe6606
+6a6fbb128136ee787bbd01fbbf81717eab8b573e e4afa9edf00f203cf308c1d02c5b7d483536321d
+Troy Goode
+
+2014-05-06T15:23:05-07:00
+
+Merge pull request #17 from typicode/master
+Add PATCH to defaults methods@@E
+@@C e4afa9edf00f203cf308c1d02c5b7d483536321d
+6a6fbb128136ee787bbd01fbbf81717eab8b573e
+Typicode
+
+2014-05-06T00:24:39+02:00
+
+Add PATCH to defaults methods
+@@E
+
+1	1	lib/index.js
+3	3	test/cors.js
+@@C 6a6fbb128136ee787bbd01fbbf81717eab8b573e
+0a80d70a1ec8f7e4ad27992cd473ebe9648acf0c
+Troy Goode
+
+2014-03-04T13:49:02-08:00
+tag: v2.2.0
+bump to v2.2
+@@E
+
+1	1	package.json
+@@C 0a80d70a1ec8f7e4ad27992cd473ebe9648acf0c
+bc0bc1fa1d581e85a5045d1d3c8d8b6a5409b737
+Troy Goode
+
+2014-03-03T20:46:43-08:00
+
+fix for #15. support Access-Control-Expose-Headers
+@@E
+
+2	1	README.md
+22	3	lib/index.js
+28	7	test/cors.js
+@@C bc0bc1fa1d581e85a5045d1d3c8d8b6a5409b737
+a80ef6b02ddae1ef808af087688750ca3fe5fb34
+Troy Goode
+
+2014-02-06T10:06:43-05:00
+
+Update README.md
+@@E
+
+1	0	README.md
+@@C a80ef6b02ddae1ef808af087688750ca3fe5fb34
+f1a932b3f1e174d71597ebac0ac5e195ed0781c6
+Troy Goode
+
+2014-02-06T10:06:31-05:00
+
+Update README.md
+@@E
+
+1	0	README.md
+@@C f1a932b3f1e174d71597ebac0ac5e195ed0781c6
+7a86f6fac4dddab92f0182ccd14bacdfec399c8e
+Troy Goode
+
+2013-12-11T01:03:10-05:00
+tag: v2.1.1
+fix issue #13
+@@E
+
+1	1	lib/index.js
+1	1	package.json
+1	1	test/cors.js
+@@C 7a86f6fac4dddab92f0182ccd14bacdfec399c8e
+92eddda38ae9a4442afd8dc6744c3f94f1e84ac3 fae0896658b962dfadb0febeab36eb43258328f6
+Troy Goode
+
+2013-11-22T12:47:44-08:00
+
+Merge pull request #12 from trevordixon/patch-1
+Fix README typo.@@E
+@@C fae0896658b962dfadb0febeab36eb43258328f6
+92eddda38ae9a4442afd8dc6744c3f94f1e84ac3
+Trevor Dixon
+
+2013-11-22T13:45:26-07:00
+
+Fix README typo.
+Parameter was called `callback`, but `cb` was being called instead. Fixed to call `callback`.@@E
+
+1	1	README.md
+@@C 92eddda38ae9a4442afd8dc6744c3f94f1e84ac3
+6f2344ea82611d489dbead826d77e436fdd6135e
+Troy Goode
+
+2013-11-14T09:05:07-05:00
+
+Update README.md
+@@E
+
+1	1	README.md
+@@C 6f2344ea82611d489dbead826d77e436fdd6135e
+e31c0d2b26bd6c2914fcdf1ba132b6e3bf60944a
+Troy Goode
+
+2013-10-14T14:51:27-04:00
+
+Update README.md
+@@E
+
+2	2	README.md
+@@C e31c0d2b26bd6c2914fcdf1ba132b6e3bf60944a
+dd7f0439bd7b0e8fc64cb0615d0c8ed58aa5962c
+Troy Goode
+
+2013-10-14T14:50:57-04:00
+
+Update README.md
+@@E
+
+20	22	README.md
+@@C dd7f0439bd7b0e8fc64cb0615d0c8ed58aa5962c
+ca42b349ed2364a7eabdc3cb20b71e00f482f571
+Troy Goode
+
+2013-10-14T14:46:54-04:00
+
+praying at the altar of JSLint
+@@E
+
+2	2	lib/index.js
+@@C ca42b349ed2364a7eabdc3cb20b71e00f482f571
+caec0ff9aca7455bcaa06780ab7ac6d8046f9936
+Troy Goode
+
+2013-10-14T14:42:15-04:00
+
+Update README.md
+@@E
+
+4	4	README.md
+@@C caec0ff9aca7455bcaa06780ab7ac6d8046f9936
+ab2daac933d85c32c333ea1419e421978862c9ae
+Troy Goode
+
+2013-10-14T14:41:13-04:00
+
+Update README.md
+@@E
+
+6	0	README.md
+@@C ab2daac933d85c32c333ea1419e421978862c9ae
+cd2171df0605e6822d0ed4b88e5124158349f6d2
+Troy Goode
+
+2013-10-14T14:38:56-04:00
+
+Update README.md
+@@E
+
+1	1	README.md
+@@C cd2171df0605e6822d0ed4b88e5124158349f6d2
+d50fb1f33d7795fdba69d1013b8b3c47a2340c85
+Troy Goode
+
+2013-10-14T14:37:16-04:00
+
+Update README.md
+@@E
+
+1	0	README.md
+@@C d50fb1f33d7795fdba69d1013b8b3c47a2340c85
+00e8302b11a3476318ec2950977f39e28d0def09
+Troy Goode
+
+2013-10-14T14:36:47-04:00
+
+Update README.md
+@@E
+
+10	1	README.md
+@@C 00e8302b11a3476318ec2950977f39e28d0def09
+25c2d19cc5bf32ccdc441e6b8ad4840881705782
+Troy Goode
+
+2013-10-14T14:29:38-04:00
+
+Update README.md
+@@E
+
+2	5	README.md
+@@C 25c2d19cc5bf32ccdc441e6b8ad4840881705782
+9a1b6e479eec19829322dab1830eee0f7306b25f
+Troy Goode
+
+2013-10-14T14:28:43-04:00
+
+Update README.md
+@@E
+
+36	9	README.md
+@@C 9a1b6e479eec19829322dab1830eee0f7306b25f
+f934e782099621cc4339977267be70ca6daf187d
+Troy Goode
+
+2013-10-14T14:17:45-04:00
+tag: v2.1.0
+support for Connect usage sans Express #11; bump to v2.1.0
+@@E
+
+2	2	lib/index.js
+1	1	package.json
+@@C f934e782099621cc4339977267be70ca6daf187d
+96696d35c37375b6621ffd8a11ba5c16f669ee64 f963183b01e6018beabe02909a0411711661b154
+Troy Goode
+
+2013-10-14T11:13:15-07:00
+
+Merge pull request #11 from mafintosh/master
+Support for connect usage without express@@E
+@@C f963183b01e6018beabe02909a0411711661b154
+580c2497dccc9c4c2b6f7239965e98851afd8ba6
+Mathias Buus
+
+2013-10-14T16:50:51+02:00
+
+fix mocks to look like regular requests and responses
+@@E
+
+52	54	test/cors.js
+@@C 580c2497dccc9c4c2b6f7239965e98851afd8ba6
+96696d35c37375b6621ffd8a11ba5c16f669ee64
+Mathias Buus
+
+2013-10-14T16:50:28+02:00
+
+Use non-express request/response methods and properties
+@@E
+
+6	5	lib/index.js
+@@C 96696d35c37375b6621ffd8a11ba5c16f669ee64
+38add712f7c1ea7087bb3dd456e692c8ee79d013
+Troy Goode
+
+2013-10-11T08:16:14-04:00
+
+fix typo in package.json
+@@E
+
+1	1	package.json
+@@C 38add712f7c1ea7087bb3dd456e692c8ee79d013
+eeb5dc24e940829f02bc0135b7d1a6aefdc8183d
+Troy Goode
+
+2013-10-09T21:46:03-04:00
+tag: v2.0.0
+bump to v2
+@@E
+
+1	1	package.json
+@@C eeb5dc24e940829f02bc0135b7d1a6aefdc8183d
+3a39e990146c0ad3931041cd3256cc597d7b907d
+Troy Goode
+
+2013-10-09T21:42:40-04:00
+
+whitespace
+@@E
+
+1	0	lib/index.js
+@@C 3a39e990146c0ad3931041cd3256cc597d7b907d
+555f1805ea51e67989f66737f20450e88cba2c02
+Troy Goode
+
+2013-10-09T21:41:52-04:00
+
+lint
+@@E
+
+98	90	test/cors.js
+30	25	test/example-app.js
+17	14	test/issue-2.js
+@@C 555f1805ea51e67989f66737f20450e88cba2c02
+4f13c630b23320dfe888008315fc493874e8b920
+Troy Goode
+
+2013-10-09T21:20:57-04:00
+
+jslint
+@@E
+
+53	51	lib/index.js
+416	411	test/cors.js
+86	80	test/example-app.js
+54	48	test/issue-2.js
+@@C 4f13c630b23320dfe888008315fc493874e8b920
+6202640725cef0a95a1b7f197c930d1f391066d4
+Troy Goode
+
+2013-10-09T20:49:43-04:00
+
+wrapping up
+@@E
+
+147	102	lib/index.js
+0	162	lib/index2.js
+1	1	test/cors.js
+1	1	test/example-app.js
+1	1	test/issue-2.js
+@@C 6202640725cef0a95a1b7f197c930d1f391066d4
+741961b39911fb32b1052ae5651daa691f309ae2
+Troy Goode
+
+2013-10-09T20:48:11-04:00
+
+tests passing
+@@E
+
+7	4	lib/index2.js
+4	4	test/cors.js
+@@C 741961b39911fb32b1052ae5651daa691f309ae2
+5424946e07ab1ea3d5cfb6ca8ac128f860904c64
+Troy Goode
+
+2013-10-09T20:42:42-04:00
+
+more lint
+@@E
+
+135	126	lib/index2.js
+@@C 5424946e07ab1ea3d5cfb6ca8ac128f860904c64
+a821a395c16958584bb0a4ab890fa0de8bdc2a21
+Troy Goode
+
+2013-10-09T20:36:49-04:00
+
+pass lint
+@@E
+
+8	8	lib/index2.js
+@@C a821a395c16958584bb0a4ab890fa0de8bdc2a21
+b9e1d5ca7f97cb2c444f85c1ec510640825a8022
+Troy Goode
+
+2013-10-09T20:36:04-04:00
+
+WIP
+@@E
+
+150	0	lib/index2.js
+1	1	test/cors.js
+1	1	test/example-app.js
+1	1	test/issue-2.js
+@@C b9e1d5ca7f97cb2c444f85c1ec510640825a8022
+f6a292871bda88deb48fe01a98d162cf26555fd9 a8f9fdba47384a513f19a935d3e6cd1101c5d691
+Troy Goode
+
+2013-10-05T05:35:41-07:00
+
+Merge pull request #9 from qwertme/master
+Allow config.origin to be a callback@@E
+@@C a8f9fdba47384a513f19a935d3e6cd1101c5d691
+f6a292871bda88deb48fe01a98d162cf26555fd9
+Eric di Domenico
+
+2013-10-05T08:14:18-04:00
+
+Allow config.origin to be a callback
+@@E
+
+15	1	lib/index.js
+39	0	test/cors.js
+@@C f6a292871bda88deb48fe01a98d162cf26555fd9
+75209d74de9d65854b82a62f8b50dc62faf63e9a
+Troy Goode
+
+2013-08-14T07:59:12-04:00
+
+Update README.md
+@@E
+
+0	3	README.md
+@@C 75209d74de9d65854b82a62f8b50dc62faf63e9a
+f95f3613535d2a04cb7e395ac6beb7f881625a5f
+Troy Goode
+
+2013-08-14T07:57:37-04:00
+
+Update README.md
+@@E
+
+2	0	README.md
+@@C f95f3613535d2a04cb7e395ac6beb7f881625a5f
+4e7a879387dd47e2d40be12b047112044b9409b4
+Troy Goode
+
+2013-05-22T09:09:37-03:00
+
+simplifiy !origin shortcut
+@@E
+
+1	1	lib/index.js
+@@C 4e7a879387dd47e2d40be12b047112044b9409b4
+b89d019f968b719f8c64eea380d8e9115f84863f 58562c87fb4ca9ac08b32648c70d324b0a872bb4
+Troy Goode
+
+2013-05-22T05:07:39-07:00
+
+Merge pull request #5 from Siyfion/patch-1
+Added a check when the "Origin" header is undefined.@@E
+@@C 58562c87fb4ca9ac08b32648c70d324b0a872bb4
+b89d019f968b719f8c64eea380d8e9115f84863f
+Simon Mansfield
+
+2013-05-22T12:24:55+02:00
+
+Added a check when the "Origin" header is undefined.
+Also, took out a check that was no longer needed. Line 51 catches if origin *is* false, no need to check it isn't on line 78.@@E
+
+4	5	lib/index.js
+@@C b89d019f968b719f8c64eea380d8e9115f84863f
+685698eaab33252393ea78b461fc24ffd02880c4
+Troy Goode
+
+2013-05-09T12:50:22-03:00
+
+Update README.md
+@@E
+
+2	0	README.md
+@@C 685698eaab33252393ea78b461fc24ffd02880c4
+4e0124406bb670ba93eb3d3c66581396cc581dcb
+Troy Goode
+
+2013-04-29T10:26:23-04:00
+tag: v1.0.1
+bump to v1.0.1
+@@E
+
+1	1	package.json
+@@C 4e0124406bb670ba93eb3d3c66581396cc581dcb
+c4363058d8911d88d667d25d25fbdb13763bb7ce
+Troy Goode
+
+2013-04-29T10:26:05-04:00
+
+whitespace tweaks
+@@E
+
+5	3	lib/index.js
+@@C c4363058d8911d88d667d25d25fbdb13763bb7ce
+cfc7e85f8bb049b7fc44147c334dd2c6dab9da11 e4ad50b0d16cb3968ab0a7fe19cdf4f7d812a889
+Troy Goode
+
+2013-04-29T07:21:50-07:00
+
+Merge pull request #4 from Siyfion/patch-1
+Moved the credentials header to be sent when it's an OPTIONS or GET, etc...@@E
+@@C e4ad50b0d16cb3968ab0a7fe19cdf4f7d812a889
+7bb068637cb8010135a95ca863aafced55763db8
+Simon Mansfield
+
+2013-04-29T15:10:43+02:00
+
+Added early check of origin value.
+@@E
+
+3	0	lib/index.js
+@@C 7bb068637cb8010135a95ca863aafced55763db8
+cfc7e85f8bb049b7fc44147c334dd2c6dab9da11
+Simon Mansfield
+
+2013-04-29T11:17:22+02:00
+
+Moved the credentials header to be sent when it's an OPTIONS or GET, etc.
+@@E
+
+5	3	lib/index.js
+@@C cfc7e85f8bb049b7fc44147c334dd2c6dab9da11
+cf91e7aacf00c0321291fd937d537f33b1764074
+Troy Goode
+
+2013-04-28T15:51:26-03:00
+
+Update README.md
+@@E
+
+22	0	README.md
+@@C cf91e7aacf00c0321291fd937d537f33b1764074
+8a00e70f9b2ba614581feff57fe1e92ef72836c1
+Troy Goode
+
+2013-04-28T14:35:58-04:00
+
+README tweak
+@@E
+
+1	0	README.md
+@@C 8a00e70f9b2ba614581feff57fe1e92ef72836c1
+df83a424486a987ae2dabe03ebbaaf59d2cacae6
+Troy Goode
+
+2013-04-28T14:34:42-04:00
+tag: v1.0.0
+bump to v1
+@@E
+
+9	0	CONTRIBUTING.md
+24	3	README.md
+1	1	package.json
+@@C df83a424486a987ae2dabe03ebbaaf59d2cacae6
+dec52dec13572f03ae4abfba7ba2c027c78bee73
+Troy Goode
+
+2013-04-28T12:57:29-04:00
+
+including HEAD in list of default allowed methods
+@@E
+
+1	1	lib/index.js
+@@C dec52dec13572f03ae4abfba7ba2c027c78bee73
+bd357b70dd00be3f6f0826cb7b4cfbdc657bce12
+Troy Goode
+
+2013-04-28T12:27:43-04:00
+tag: v0.1.1
+tweak and bump to 0.1.1
+@@E
+
+3	3	README.md
+0	10	lib/index.js
+1	1	package.json
+1	1	test/example-app.js
+1	1	test/issue-2.js
+@@C bd357b70dd00be3f6f0826cb7b4cfbdc657bce12
+05259325119f5f18a7981f574d0494f1e9e47bd2
+Troy Goode
+
+2013-04-28T12:23:55-04:00
+tag: v0.1.0
+bump to v0.1.0
+@@E
+
+1	1	package.json
+@@C 05259325119f5f18a7981f574d0494f1e9e47bd2
+9f0e4218d29ee3f43837b45c5e7af503a75687ff
+Troy Goode
+
+2013-04-28T12:23:24-04:00
+
+update README to reflect new .preflight method.
+@@E
+
+3	1	README.md
+@@C 9f0e4218d29ee3f43837b45c5e7af503a75687ff
+653272dfab73676b02e0179e11bcd2b83b777542
+Troy Goode
+
+2013-04-28T12:20:22-04:00
+
+fix for #2
+@@E
+
+27	0	CONTRIBUTING.md
+1	1	README.markdown => README.md
+12	4	lib/index.js
+0	22	test/cors.js
+1	3	test/example-app.js
+14	3	test/issue-2.js
+@@C 653272dfab73676b02e0179e11bcd2b83b777542
+de1b95e237013ee4e49824989a38c2444e0101e6
+Troy Goode
+
+2013-04-28T11:52:35-04:00
+
+don't rely on global installation of mocha
+@@E
+
+1	1	package.json
+0	1	test/issue-2.js
+@@C de1b95e237013ee4e49824989a38c2444e0101e6
+b2c49ca7bc3ef1a91b14b4c9c0a2283a1531e174
+Troy Goode
+
+2013-04-28T11:51:06-04:00
+
+issue #2 seems to work fine
+@@E
+
+2	1	test/issue-2.js
+@@C b2c49ca7bc3ef1a91b14b4c9c0a2283a1531e174
+e6297ebcf57559832744750da029a9af1f603cae
+Troy Goode
+
+2013-04-28T11:42:51-04:00
+
+reproducing issue #2
+@@E
+
+6	3	package.json
+95	0	test/example-app.js
+40	0	test/issue-2.js
+@@C e6297ebcf57559832744750da029a9af1f603cae
+4b181ef7a4db749a273ea216a1724306ad01d775
+Troy Goode
+
+2013-04-28T10:49:51-04:00
+
+use strict
+@@E
+
+2	0	lib/index.js
+2	0	test/cors.js
+@@C 4b181ef7a4db749a273ea216a1724306ad01d775
+b093d7e1bfd38ec9c36ce8529602c2a923302a3d
+Troy Goode
+
+2013-03-12T14:06:34-04:00
+tag: v0.0.5
+bump to v0.0.5
+@@E
+
+1	1	package.json
+@@C b093d7e1bfd38ec9c36ce8529602c2a923302a3d
+9dd38f539008d3582e38b65e4d7bedb3cf4ceae1
+Troy Goode
+
+2013-03-12T14:06:19-04:00
+
+upon closer review of CORS spec, most headers are only valid for the preflight response
+@@E
+
+4	8	lib/index.js
+12	9	test/cors.js
+@@C 9dd38f539008d3582e38b65e4d7bedb3cf4ceae1
+ed5128c57d6bf109da68f1478a870f04595de329 e572aa6a3452031cc1c4563b627b210c367e7a51
+Troy Goode
+
+2013-03-12T10:34:30-07:00
+
+Merge pull request #1 from damienklinnert/master
+only send Access-Control-Allow-Methods on option calls@@E
+@@C e572aa6a3452031cc1c4563b627b210c367e7a51
+ed5128c57d6bf109da68f1478a870f04595de329
+Damien Klinnert
+
+2013-03-12T16:23:49+01:00
+
+only send Access-Control-Allow-Methods on option calls
+@@E
+
+5	1	lib/index.js
+41	1	test/cors.js
+@@C ed5128c57d6bf109da68f1478a870f04595de329
+f77b1f543e238136161bbe9bbe57e7f8b27fc0c2
+Troy Goode
+
+2013-02-07T23:39:05-05:00
+tag: v0.0.4
+pausing & resuming request to account for asynchronous nature of middleware
+@@E
+
+3	0	lib/index.js
+2	1	package.json
+3	1	test/cors.js
+@@C f77b1f543e238136161bbe9bbe57e7f8b27fc0c2
+4e719c6bec5f6ea307cda28ead847f5da8c2e3a1
+Troy Goode
+
+2013-01-31T21:38:23-05:00
+tag: v0.0.3
+bump to 0.0.3
+@@E
+
+1	1	package.json
+@@C 4e719c6bec5f6ea307cda28ead847f5da8c2e3a1
+7c2d3d58bb14635aaaec993e43a068d22980337e
+Troy Goode
+
+2013-01-31T21:36:32-05:00
+
+Update README.markdown
+@@E
+
+1	1	README.markdown
+@@C 7c2d3d58bb14635aaaec993e43a068d22980337e
+abb255e662fa9c83381598c2fb2f2a4841ecfd81
+Troy Goode
+
+2013-01-31T00:33:43-05:00
+
+Update LICENSE
+@@E
+
+1	1	LICENSE
+@@C abb255e662fa9c83381598c2fb2f2a4841ecfd81
+4c365255678bf78c601d5e643938e30c92e5cdd9
+Troy Goode
+
+2013-01-30T23:59:14-05:00
+
+Update README.markdown
+@@E
+
+17	8	README.markdown
+@@C 4c365255678bf78c601d5e643938e30c92e5cdd9
+0ef5d6bfecf60d3fe278a65c63c2adb31a60bf6e
+Troy Goode
+
+2013-01-30T23:47:43-05:00
+tag: v0.0.2
+bump to 0.0.2
+@@E
+
+1	1	package.json
+@@C 0ef5d6bfecf60d3fe278a65c63c2adb31a60bf6e
+dc0c2030cae5914daab4c62c0e448672929e9478
+Troy Goode
+
+2013-01-30T23:47:28-05:00
+
+tests now pass LINT
+@@E
+
+100	79	test/cors.js
+@@C dc0c2030cae5914daab4c62c0e448672929e9478
+1d9728f611ef393bfed374c7e2e93714c22c6a8d
+Troy Goode
+
+2013-01-30T23:38:33-05:00
+
+lib/index now passes LINT
+@@E
+
+43	31	lib/index.js
+8	3	test/cors.js
+@@C 1d9728f611ef393bfed374c7e2e93714c22c6a8d
+67c141c25942f007d431ab3da567aeea419d3f42
+Troy Goode
+
+2013-01-30T23:15:05-05:00
+
+Update README.markdown
+@@E
+
+1	1	README.markdown
+@@C 67c141c25942f007d431ab3da567aeea419d3f42
+7471c236465b06b1308ea6424781a57a2a044e28
+Troy Goode
+
+2013-01-30T23:14:18-05:00
+
+Update README.markdown
+@@E
+
+1	2	README.markdown
+@@C 7471c236465b06b1308ea6424781a57a2a044e28
+d417229fee7f94a16a59e9e5f0529b90a304df2f
+Troy Goode
+
+2013-01-30T23:12:16-05:00
+
+setting .origin to false now disables CORS
+@@E
+
+16	12	lib/index.js
+25	0	test/cors.js
+@@C d417229fee7f94a16a59e9e5f0529b90a304df2f
+a76483c2b99d9f5da7ceb8093ecd56e9ccb364c8
+Troy Goode
+
+2013-01-30T23:07:11-05:00
+
+Update README.markdown
+@@E
+
+7	5	README.markdown
+@@C a76483c2b99d9f5da7ceb8093ecd56e9ccb364c8
+30c237b0afb862e7c88856ced92af633fafce3ac
+Troy Goode
+
+2013-01-30T23:04:45-05:00
+
+updated README
+@@E
+
+2	2	README.markdown
+@@C 30c237b0afb862e7c88856ced92af633fafce3ac
+98fffe4841637df3846b26f8bf4654374f7a1b0d
+Troy Goode
+
+2013-01-30T23:03:47-05:00
+
+header lookup now case-insensitive
+@@E
+
+2	2	lib/index.js
+6	3	test/cors.js
+@@C 98fffe4841637df3846b26f8bf4654374f7a1b0d
+bcd03d9a8d91f9e5d985e2955ec418921c10f546
+Troy Goode
+
+2013-01-30T22:59:44-05:00
+
+Update README.markdown
+@@E
+
+71	1	README.markdown
+@@C bcd03d9a8d91f9e5d985e2955ec418921c10f546
+
+Troy Goode
+
+2013-01-30T22:28:05-05:00
+tag: v0.0.1
+first commit
+@@E
+
+3	0	.gitignore
+3	0	.travis.yml
+9	0	LICENSE
+24	0	README.markdown
+78	0	lib/index.js
+35	0	package.json
+356	0	test/cors.js
+3	0	test/mocha.opts
+</script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PAL=['#ff2e7e','#0b84d8','#f08c00','#12a37a','#7c4dff','#e8590c','#0fa3b1','#c2255c','#4c6ef5','#8a9a00','#b45309','#0891b2'];
+const CMD='git log --all --date-order --numstat --format="@@C %H%n%P%n%an%n%ae%n%aI%n%D%n%s%n%b@@E" > history.txt';
+const MAXC=5000, DAY=864e5;
+let R=44;
+let S={commits:[],byH:new Map(),branches:[],sel:-1,lanes:1,lw:16,gw:60,gh:null,name:'',filesLoaded:new Map()};
+let F={q:'',br:-1,au:'',from:'',to:'',only:false,bucket:null};
+let match=[];
+
+/* ---------- parsing ---------- */
+function parseLog(text){
+  text=text.replace(/\r/g,'');
+  const out=[];
+  const parts=text.split(/^@@C /m);
+  for(const chunk of parts){
+    const L=chunk.split('\n');
+    const h=(L[0]||'').trim();
+    if(!/^[0-9a-f]{7,64}$/.test(h)) continue;
+    let s=L[6]||'',i=7,body=[];
+    if(s.endsWith('@@E')){s=s.slice(0,-3);}
+    else{
+      for(;i<L.length;i++){const l=L[i];if(l.endsWith('@@E')){body.push(l.slice(0,-3));i++;break;}body.push(l);}
+    }
+    const files=[];
+    for(;i<L.length;i++){
+      const m=/^(\d+|-)\t(\d+|-)\t(.+)$/.exec(L[i]);
+      if(m)files.push({f:m[3],a:m[1]==='-'?null:+m[1],d:m[2]==='-'?null:+m[2]});
+    }
+    out.push({h,p:(L[1]||'').trim()?L[1].trim().split(/\s+/):[],an:L[2]||'',ae:L[3]||'',t:Date.parse(L[4])||0,refs:parseRefs(L[5]||''),s,b:body.join('\n').trim(),files});
+  }
+  return out;
+}
+function parseRefs(D){
+  const r=[];
+  for(let x of D.split(', ')){
+    x=x.trim();if(!x)continue;
+    if(x.startsWith('HEAD -> ')){r.push({k:'b',n:x.slice(8),head:true});continue;}
+    if(x==='HEAD'||/\/HEAD$/.test(x)||x.startsWith('refs/'))continue;
+    if(x.startsWith('tag: ')){r.push({k:'t',n:x.slice(5)});continue;}
+    r.push({k:'b',n:x});
+  }
+  return r;
+}
+
+/* ---------- model ---------- */
+function heapSort(commits,byH){
+  // topological order: children before parents, newest first among ready commits
+  const pending=new Map();
+  for(const c of commits)pending.set(c.h,c.ch.length);
+  const heap=[];
+  const push=c=>{heap.push(c);let i=heap.length-1;while(i>0){const p=(i-1)>>1;if(heap[p].t>=heap[i].t)break;[heap[p],heap[i]]=[heap[i],heap[p]];i=p;}};
+  const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){heap[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&heap[l].t>heap[m].t)m=l;if(r<heap.length&&heap[r].t>heap[m].t)m=r;if(m===i)break;[heap[m],heap[i]]=[heap[i],heap[m]];i=m;}}return top;};
+  for(const c of commits)if(!c.ch.length)push(c);
+  const out=[];
+  while(heap.length){
+    const c=pop();out.push(c);
+    for(const ph of c.p){const p=byH.get(ph);if(!p)continue;const n=pending.get(ph)-1;pending.set(ph,n);if(n===0)push(p);}
+  }
+  if(out.length<commits.length){const seen=new Set(out);for(const c of commits)if(!seen.has(c))out.push(c);}
+  return out;
+}
+function mergeName(c,q){
+  let m;
+  if((m=/Merge pull request #(\d+) from [^\s/]+\/(\S+)/.exec(c.s)))return {name:m[2],pr:m[1]};
+  if((m=/Merge (?:remote-tracking )?branch '([^']+)'/.exec(c.s)))return {name:m[1].replace(/^(origin|upstream)\//,'')};
+  if((m=/Merge branch "([^"]+)"/.exec(c.s)))return {name:m[1]};
+  return {name:'merged '+q.h.slice(0,7)};
+}
+function build(list,meta){
+  const byH=new Map();
+  for(const c of list){if(!byH.has(c.h)){c.ch=[];c.bi=null;byH.set(c.h,c);}else{const o=byH.get(c.h);for(const r of c.refs)if(!o.refs.some(x=>x.k===r.k&&x.n===r.n))o.refs.push(r);}}
+  let commits=[...byH.values()];
+  for(const c of commits)for(const ph of c.p){const p=byH.get(ph);if(p)p.ch.push(c);}
+  commits=heapSort(commits,byH);
+  let truncated=false;
+  if(commits.length>MAXC){commits=commits.slice(0,MAXC);truncated=true;const keep=new Set(commits);for(const [h,c] of byH)if(!keep.has(c))byH.delete(h);for(const c of commits)c.ch=c.ch.filter(x=>keep.has(x));}
+  commits.forEach((c,i)=>c.row=i);
+
+  // branch heads from refs
+  let heads=[];
+  for(const c of commits)for(const r of c.refs)if(r.k==='b')heads.push({name:r.n,c,head:!!r.head});
+  heads=heads.filter(h=>{
+    const m=/^(origin|upstream)\/(.+)$/.exec(h.name);if(!m)return true;
+    const local=heads.find(x=>x.name===m[2]);
+    if(local)return local.c!==h.c;
+    h.name=m[2];return true;
+  });
+  const seenN=new Set();heads=heads.filter(h=>!seenN.has(h.name)&&seenN.add(h.name));
+  let def=heads.find(h=>meta.def&&h.name===meta.def)||heads.find(h=>h.head)||['main','master','develop','trunk'].map(n=>heads.find(h=>h.name===n)).find(Boolean);
+  heads.sort((a,b)=>(b===def)-(a===def)||a.c.row-b.c.row);
+
+  const branches=[];
+  const walk=(start,bi)=>{let c=start;while(c&&c.bi==null){c.bi=bi;branches[bi].n++;branches[bi].first=c;c=c.p.length?byH.get(c.p[0]):null;}};
+  const add=o=>{const b=Object.assign({n:0,top:Infinity,bot:-1,lane:-1,ptr:[]},o);b.color=PAL[branches.length%PAL.length];branches.push(b);return branches.length-1;};
+  for(const h of heads){
+    if(h.c.bi==null){const bi=add({name:h.name,kind:'ref',tip:h.c,def:h===def});walk(h.c,bi);}
+    else add({name:h.name,kind:'ptr',tip:h.c,on:h.c.bi});
+  }
+  for(let pass=0;pass<3;pass++)for(const c of commits){
+    if(c.bi==null&&!c.ch.length){const bi=add({name:branches.length?'unnamed '+c.h.slice(0,7):'history',kind:branches.length?'other':'ref',tip:c,def:!branches.length});walk(c,bi);}
+    if(c.bi==null)continue;
+    for(let j=1;j<c.p.length;j++){const q=byH.get(c.p[j]);if(q&&q.bi==null){const nm=mergeName(c,q);const bi=add({name:nm.pr?`${nm.name} (PR #${nm.pr})`:nm.name,pr:nm.pr,kind:'merged',tip:q,into:c});walk(q,bi);}}
+  }
+  for(const c of commits)if(c.bi==null){const bi=add({name:'unnamed '+c.h.slice(0,7),kind:'other',tip:c});walk(c,bi);}
+
+  // lane extents
+  for(const c of commits){
+    const b=branches[c.bi];b.top=Math.min(b.top,c.row);b.bot=Math.max(b.bot,c.row);
+    c.p.forEach((ph,j)=>{
+      const p=byH.get(ph);
+      if(!p){b.bot=Math.max(b.bot,c.row+1);return;}
+      if(p.bi===c.bi)return;
+      if(j===0)b.bot=Math.max(b.bot,p.row);
+      else{const pb=branches[p.bi];pb.top=Math.min(pb.top,c.row);}
+    });
+  }
+  const order=branches.map((b,i)=>i).filter(i=>branches[i].n>0).sort((a,b)=>(branches[b].def?1:0)-(branches[a].def?1:0)||branches[a].top-branches[b].top);
+  const lanes=[];
+  for(const bi of order){
+    const b=branches[bi];
+    let k=0;for(;;k++){const L=lanes[k]||(lanes[k]=[]);if(!L.some(e=>b.top<=e[1]&&b.bot>=e[0])){L.push([b.top,b.bot]);break;}}
+    b.lane=k;
+  }
+  for(const b of branches)if(b.kind==='ptr'){b.color=branches[b.on].color;branches[b.on].ptr.push(b);}
+  const authors=new Map();for(const c of commits)authors.set(c.an,(authors.get(c.an)||0)+1);
+
+  S.own=branches.map(()=>[]);for(const c of commits)S.own[c.bi].push(c);
+  S.commits=commits;S.byH=byH;S.branches=branches;S.lanes=Math.max(1,lanes.length);S.truncated=truncated;S.authors=authors;S.def=branches.findIndex(b=>b.def);
+  S.gh=meta.gh||null;S.name=meta.name||'';S.sample=!!meta.sample;S.partial=meta.partial||'';
+  S.colorOf=new Map();for(const b of branches)if(!S.colorOf.has(b.name))S.colorOf.set(b.name,b.color);
+}
+
+/* ---------- rendering ---------- */
+const rtf=new Intl.RelativeTimeFormat(undefined,{numeric:'auto'});
+function rel(t){
+  if(!t)return '';
+  const s=(t-Date.now())/1000,a=Math.abs(s);
+  const u=[[60,'second',1],[3600,'minute',60],[86400,'hour',3600],[86400*30,'day',86400],[86400*365,'month',86400*30],[Infinity,'year',86400*365]];
+  for(const [lim,unit,div] of u)if(a<lim)return rtf.format(Math.round(s/div),unit);
+}
+const fmtDate=t=>t?new Date(t).toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const fmtDay=t=>new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+const fmtMon=t=>new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'short'});
+
+function geometry(){
+  R=innerWidth<=640?50:44;
+  document.documentElement.style.setProperty('--R',R+'px');
+  const maxW=innerWidth<=640?110:230;
+  S.lw=Math.max(8,Math.min(18,(maxW-14)/S.lanes));
+  S.gw=Math.round(14+S.lanes*S.lw);
+  document.documentElement.style.setProperty('--gw',S.gw+'px');
+}
+const X=l=>8+l*S.lw+S.lw/2, Y=r=>r*R+R/2;
+
+function drawGraph(){
+  const svg=$('#graph'),n=S.commits.length,br=S.branches;
+  svg.setAttribute('width',S.gw);svg.setAttribute('height',n*R);svg.setAttribute('viewBox',`0 0 ${S.gw} ${n*R}`);
+  let e='',d='';
+  for(const c of S.commits){
+    const b=br[c.bi],x1=X(b.lane),y1=Y(c.row),dim=!match[c.row];
+    c.p.forEach((ph,j)=>{
+      const p=S.byH.get(ph);
+      if(!p){e+=`<path d="M${x1} ${y1}V${y1+R*0.8}" stroke="${b.color}" stroke-dasharray="3 4" class="${dim?'d':''}"/>`;return;}
+      const pb=br[p.bi],x2=X(pb.lane),y2=Y(p.row),dd=dim&&!match[p.row];
+      let path,col;
+      if(x1===x2){path=`M${x1} ${y1}V${y2}`;col=b.color;}
+      else if(j===0){const ym=y2-R;path=`M${x1} ${y1}V${ym}C${x1} ${ym+R*0.6} ${x2} ${y2-R*0.4} ${x2} ${y2}`;col=b.color;}
+      else{const ym=y1+R;path=`M${x1} ${y1}C${x1} ${y1+R*0.6} ${x2} ${y1+R*0.4} ${x2} ${ym}V${y2}`;col=pb.color;}
+      e+=`<path d="${path}" stroke="${col}" class="${dd?'d':''}"/>`;
+    });
+    const merge=c.p.length>1,tip=c.refs.some(r=>r.k==='b');
+    d+=merge?`<circle cx="${x1}" cy="${y1}" r="4.5" fill="var(--panel)" stroke="${b.color}" stroke-width="2.5" class="${dim?'d':''}"/>`
+            :`<circle cx="${x1}" cy="${y1}" r="${tip?6.5:5}" fill="${b.color}" stroke="var(--panel)" stroke-width="2" class="${dim?'d':''}"/>`;
+  }
+  svg.innerHTML=`<style>path{fill:none;stroke-width:2.2;stroke-linecap:round}.d{opacity:.22}</style><g>${e}</g><g>${d}</g>`;
+}
+
+function rowHTML(c){
+  const b=S.branches[c.bi];
+  const refs=c.refs.map(r=>r.k==='t'?`<span class="tag" style="--c:var(--mute)">${esc(r.n)}</span>`
+    :`<span class="ref${r.head?' head':''}" style="--c:${S.colorOf.get(r.n.replace(/^(origin|upstream)\//,''))||b.color}">${esc(r.n)}</span>`).join('');
+  return `<div class="row${c.p.length>1?' merge':''}" data-i="${c.row}" role="option" aria-selected="false" id="r${c.row}"><div class="msg1"><i class="bd" style="--c:${b.color}"></i>${refs}<span class="subj">${esc(c.s)}</span></div><span class="meta2"><span class="who">${esc(c.an)}</span><span class="when" title="${esc(fmtDate(c.t))}">${esc(rel(c.t))}</span></span></div>`;
+}
+
+function renderAll(){
+  geometry();
+  $('#rows').innerHTML=S.commits.map(rowHTML).join('');
+  const more=$('#more');
+  if(S.truncated||S.partial){more.hidden=false;more.textContent=S.partial||`Showing the newest ${MAXC.toLocaleString()} commits. Add -n ${MAXC} to the command to load fewer.`;}
+  else more.hidden=true;
+  renderStats();renderChips();renderAuthors();
+  const shown=S.name?`Showing ${S.name}`:'Showing your history';
+  $('#repo-line').textContent=shown+(S.sample?' (a real public repo, saved Dec 20, 2026, as a sample). Load your own with the button.':'.');
+  T.lim={};applyFilters();renderTree();
+  const start=S.def>=0?S.branches[S.def].tip.row:0;
+  select(start,false);
+}
+
+function renderStats(){
+  const C=S.commits,live=S.branches.filter(b=>b.kind==='ref'||b.kind==='ptr').length,merged=S.branches.filter(b=>b.kind==='merged').length;
+  const ts=C.map(c=>c.t).filter(Boolean),t0=Math.min(...ts),t1=Math.max(...ts);
+  const figs=[[C.length.toLocaleString(),'commits'],[live,'branches'],[merged,'merged branches'],[S.authors.size,'contributors']];
+  $('#figs').innerHTML=figs.map(([v,l])=>`<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  // activity buckets
+  if(!ts.length){$('#bars').innerHTML='';$('#actl').innerHTML='';return;}
+  const span=t1-t0,monthly=span>DAY*270;
+  const key=t=>{const d=new Date(t);return monthly?d.getFullYear()*12+d.getMonth():Math.floor((t-t0)/(7*DAY));};
+  const k0=key(t0),k1=key(t1),cnt=new Array(k1-k0+1).fill(0);
+  for(const t of ts)cnt[key(t)-k0]++;
+  const max=Math.max(...cnt);
+  S.buckets=cnt.map((n,i)=>{const k=k0+i;let a,b;if(monthly){a=new Date(Math.floor(k/12),k%12,1);b=new Date(Math.floor(k/12),k%12+1,1);}else{a=new Date(t0+i*7*DAY);a.setHours(0,0,0,0);b=new Date(a.getTime()+7*DAY);}return {n,a,b};});
+  $('#bars').innerHTML=S.buckets.map((x,i)=>`<button type="button" data-b="${i}" class="${x.n?'':'zero'}" style="--h:${x.n?Math.max(6,x.n/max*100):0}%" title="${esc((monthly?fmtMon(x.a):'Week of '+fmtDay(x.a))+': '+x.n+' commit'+(x.n===1?'':'s'))}" aria-label="${esc((monthly?fmtMon(x.a):'Week of '+fmtDay(x.a))+', '+x.n+' commits')}"></button>`).join('');
+  $('#actl').innerHTML=`<span>${esc(fmtMon(t0))}</span><span>Commits per ${monthly?'month':'week'}. Tap a bar to filter.</span><span>${esc(fmtMon(t1))}</span>`;
+}
+function renderChips(){
+  const B=S.branches.map((b,i)=>({b,i})).filter(x=>x.b.kind!=='other'||x.b.n>3);
+  const order=[...B.filter(x=>x.b.kind!=='merged'),...B.filter(x=>x.b.kind==='merged')];
+  $('#chips').innerHTML=`<button type="button" class="chip${F.br<0?' on':''}" data-br="-1" style="--c:var(--ink)">All branches</button>`+
+    order.map(({b,i})=>`<button type="button" class="chip${b.kind==='merged'?' merged':''}${F.br===i?' on':''}" data-br="${i}" style="--c:${b.color}" title="${esc(chipTitle(b))}"><i></i>${esc(b.name)}<small>${b.kind==='ptr'?'pointer':b.n}</small></button>`).join('');
+}
+function chipTitle(b){
+  if(b.kind==='ptr')return `${b.name} has no commits of its own. It points to a commit on ${S.branches[b.on].name}.`;
+  if(b.kind==='merged')return `${b.name}: ${b.n} commits, merged into ${S.branches[b.into.bi].name}. The branch itself no longer exists.`;
+  return `${b.name}: ${b.n} commits of its own, latest ${fmtDay(b.tip.t)}`;
+}
+function renderAuthors(){
+  const a=[...S.authors].sort((x,y)=>y[1]-x[1]);
+  $('#au').innerHTML='<option value="">All authors</option>'+a.map(([n,k])=>`<option value="${esc(n)}">${esc(n)} (${k})</option>`).join('');
+  $('#au').value=F.au&&S.authors.has(F.au)?F.au:'';
+}
+
+/* ---------- filters ---------- */
+const dayStart=v=>{const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).getTime();};
+function applyFilters(){
+  const q=F.q.trim().toLowerCase(),from=F.from?dayStart(F.from):-Infinity,to=F.to?dayStart(F.to)+DAY:Infinity;
+  const ptrTip=F.br>=0&&S.branches[F.br]?.kind==='ptr'?S.branches[F.br].tip:null;
+  let n=0;
+  match=S.commits.map(c=>{
+    let ok=true;
+    if(F.br>=0)ok=ptrTip?c===ptrTip:c.bi===F.br;
+    if(ok&&F.au)ok=c.an===F.au;
+    if(ok&&(c.t<from||c.t>=to))ok=false;
+    if(ok&&q)ok=c.s.toLowerCase().includes(q)||c.b.toLowerCase().includes(q)||c.an.toLowerCase().includes(q)||c.h.startsWith(q)||c.refs.some(r=>r.n.toLowerCase().includes(q))||(c.files||[]).some(f=>f.f.toLowerCase().includes(q));
+    if(ok)n++;return ok;
+  });
+  const rows=$('#rows').children;
+  for(let i=0;i<rows.length;i++)rows[i].classList.toggle('dim',!match[i]);
+  for(const cc of document.querySelectorAll('#tcols .cc'))cc.classList.toggle('dim',!match[+cc.dataset.i]);
+  $('#list').classList.toggle('only',F.only);
+  document.documentElement.style.setProperty('--gw',(F.only?0:S.gw)+'px');
+  drawGraph();placeRing();
+  const any=F.q||F.br>=0||F.au||F.from||F.to;
+  $('#count').textContent=any?`${n.toLocaleString()} of ${S.commits.length.toLocaleString()} commits match`:`${S.commits.length.toLocaleString()} commits`;
+  for(const b of document.querySelectorAll('#bars button')){const x=S.buckets[+b.dataset.b];b.classList.toggle('on',!!(F.from&&F.to&&x.a.getTime()>=from&&x.b.getTime()<=to));}
+  for(const ch of document.querySelectorAll('.chip'))ch.classList.toggle('on',+ch.dataset.br===F.br);
+}
+const isoDay=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+/* ---------- selection & detail ---------- */
+function placeRing(){
+  const ring=$('#ring'),c=S.commits[S.sel];
+  if(!c||F.only){ring.style.display='none';return;}
+  ring.style.display='block';ring.style.left=X(S.branches[c.bi].lane)+'px';ring.style.top=Y(c.row)+'px';
+}
+function select(i,scroll=true,open=false){
+  const c=S.commits[i];if(!c)return;
+  const old=$('#rows .sel');if(old){old.classList.remove('sel');old.setAttribute('aria-selected','false');}
+  const row=$('#r'+i);if(row){row.classList.add('sel');row.setAttribute('aria-selected','true');if(scroll)row.scrollIntoView({block:'nearest'});}
+  S.sel=i;placeRing();renderDetail(c);
+  if(open)$('#detail').classList.add('open');
+}
+function jumpBtn(c){return `<button type="button" class="jump" data-h="${esc(c.h)}"><span class="sha">${esc(c.h.slice(0,7))}</span><span class="js">${esc(c.s)}</span></button>`;}
+function renderDetail(c){
+  const el=$('#detail');el.innerHTML=detailHTML(c,false);el.scrollTop=0;
+  if(S.gh&&S.gh.live&&c.files==null)loadFiles(c);
+}
+function detailHTML(c,modal){
+  const br=S.branches,b=br[c.bi];
+  const story=[];
+  c.p.slice(1).forEach(ph=>{const p=S.byH.get(ph);if(p)story.push(`Brings the work from <b>${esc(br[p.bi].name)}</b> into <b>${esc(b.name)}</b>.`);});
+  const p0=S.byH.get(c.p[0]);
+  if(p0&&p0.bi!==c.bi)story.push(`First commit on <b>${esc(b.name)}</b>, which branched off <b>${esc(br[p0.bi].name)}</b> here.`);
+  if(!c.p.length)story.push('The very first commit of this history.');
+  if(b.tip===c&&b.kind==='ref')story.push(`Latest commit on <b>${esc(b.name)}</b>.`);
+  if(b.tip===c&&b.kind==='merged')story.push(`Last commit on <b>${esc(b.name)}</b> before it was merged into <b>${esc(br[b.into.bi].name)}</b>.`);
+  for(const pb of b.ptr)if(pb.tip===c)story.push(`The branch <b>${esc(pb.name)}</b> points here and has no commits of its own.`);
+  for(const r of c.refs)if(r.k==='t')story.push(`Tagged as release <b>${esc(r.n)}</b>.`);
+  const kids=c.ch.filter(k=>S.byH.has(k.h));
+  let html=`${modal?'':'<button class="dclose" type="button" id="dclose">Close</button>'}
+    <span class="bpill" style="--c:${b.color}"><i></i>${esc(b.name)}${b.kind==='merged'?' (merged)':''}</span>
+    <h2>${esc(c.s||'(no message)')}</h2>${c.b?`<p class="body">${esc(c.b)}</p>`:''}
+    ${story.length?`<ul class="story">${story.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}
+    <dl class="meta"><dt>Author</dt><dd>${avatar(c.an)} ${esc(c.an)}${c.ae?` <span class="muted">${esc(c.ae)}</span>`:''}</dd>
+    <dt>Date</dt><dd>${esc(fmtDate(c.t))} <span class="muted">(${esc(rel(c.t))})</span></dd>
+    <dt>Commit</dt><dd><span class="sha">${esc(c.h.slice(0,12))}</span><button type="button" class="copy" data-copy="${esc(c.h)}">Copy id</button></dd>
+    ${c.p.length?`<dt>Parent${c.p.length>1?'s':''}</dt><dd>${c.p.map(ph=>S.byH.get(ph)?jumpBtn(S.byH.get(ph)):`<span class="sha">${esc(ph.slice(0,7))}</span> <span class="muted">not loaded</span>`).join('')}</dd>`:''}
+    ${kids.length?`<dt>Next</dt><dd>${kids.map(jumpBtn).join('')}</dd>`:''}</dl>
+    <h3>Changed files</h3><div data-files="${esc(c.h)}" data-kind="full">${filesHTML(c)}</div>`;
+  if(S.gh){
+    const base=`https://github.com/${S.gh.o}/${S.gh.r}`;
+    html+=`<a class="gh" href="${esc(base+'/commit/'+c.h)}" target="_blank" rel="noopener">Open this commit on GitHub</a>`;
+    const pr=/\(#(\d+)\)\s*$/.exec(c.s)||/Merge pull request #(\d+)/.exec(c.s);
+    if(pr)html+=`<br><a class="gh" href="${esc(base+'/pull/'+pr[1])}" target="_blank" rel="noopener">Open pull request #${esc(pr[1])}</a>`;
+  }
+  return html;
+}
+function filesHTML(c){
+  if(c.files==null)return `<p class="muted">${c.loadErr?esc(c.loadErr):'Loading the changed files…'}</p>`;
+  if(!c.files.length)return `<p class="muted">${c.p.length>1?'Git lists no files for a merge commit. The changes are in the commits it brings in.':'No file changes recorded for this commit.'}</p>`;
+  const A=c.files.reduce((s,f)=>s+(f.a||0),0),D=c.files.reduce((s,f)=>s+(f.d||0),0);
+  const max=Math.max(1,...c.files.map(f=>(f.a||0)+(f.d||0)));
+  const fs=[...c.files].sort((x,y)=>((y.a||0)+(y.d||0))-((x.a||0)+(x.d||0)));
+  const show=c.allFiles?fs:fs.slice(0,40);
+  const li=f=>{
+    const t=(f.a||0)+(f.d||0),w=t/max*100;
+    const head=`<div class="frow"><span class="fp" title="${esc(f.f)}"><span>${esc(f.f)}</span></span><span class="fn">${f.a==null?'<span class="muted">binary</span>':`<span class="fa">+${f.a}</span> <span class="fd">−${f.d}</span>`}</span><span class="fbar"><b style="width:${t?(f.a||0)/t*w:0}%"></b><s style="width:${t?(f.d||0)/t*w:0}%"></s></span></div>`;
+    if(f.patch)return `<li><details><summary>${head}</summary><pre class="diff">${f.patch.split('\n').map(l=>`<span class="${l[0]==='+'?'p':l[0]==='-'?'m':l.startsWith('@@')?'h':''}">${esc(l)||' '}</span>`).join('')}</pre></details></li>`;
+    return `<li>${head}</li>`;
+  };
+  return `<p class="tot"><span class="a">+${A.toLocaleString()}</span> <span class="d">−${D.toLocaleString()}</span> in ${c.files.length} file${c.files.length===1?'':'s'}${c.files.some(f=>f.patch)?'. Tap a file to see its changes.':''}</p><ul class="files">${show.map(li).join('')}</ul>${fs.length>show.length?`<button type="button" class="linkbtn allfiles">Show all ${fs.length} files</button>`:''}`;
+}
+
+
+/* ---------- branch tree view ---------- */
+const AV=['#d6336c','#1c7ed6','#d9480f','#2b8a3e','#7048e8','#0c8599','#a61e4d','#5f3dc4','#1864ab','#c92a2a','#087f5b','#862e9c'];
+let T={merged:false,lim:{}};
+function avatar(n){
+  const ini=(String(n).trim().split(/\s+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2)||'?').toUpperCase();
+  let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;
+  return `<span class="av" style="--a:${AV[h%AV.length]}" title="${esc(n)}" aria-hidden="true">${esc(ini)}</span>`;
+}
+function treeOrder(){
+  const B=S.branches.map((b,i)=>({b,i})).filter(x=>x.b.kind==='ref'||x.b.kind==='ptr'||(T.merged&&x.b.kind==='merged'));
+  const rank=b=>b.def?0:b.kind==='ref'?1:b.kind==='ptr'?2:3;
+  B.sort((x,y)=>rank(x.b)-rank(y.b)||x.b.tip.row-y.b.tip.row);
+  // default branch in the middle, the others alternating right and left
+  const left=[],right=[];
+  B.slice(1).forEach((x,k)=>(k%2?left:right).push(x));
+  return [...left.reverse(),...B.slice(0,1),...right];
+}
+function branchNotes(b){
+  const out=[];
+  if(b.kind==='ptr'){out.push(`Points to ${b.tip.h.slice(0,7)} on ${S.branches[b.on].name}. It has no commits of its own.`);return out;}
+  const own=S.own[S.branches.indexOf(b)],people=new Set(own.map(c=>c.an)).size;
+  out.push(`${b.n} commit${b.n===1?'':'s'} by ${people} ${people===1?'person':'people'}, last ${rel(b.tip.t)}`);
+  const p=b.first&&b.first.p.length?S.byH.get(b.first.p[0]):null;
+  if(p&&S.branches[p.bi]!==b)out.push(`Branched from ${S.branches[p.bi].name} at ${p.h.slice(0,7)}`);
+  if(b.kind==='merged')out.push(`Merged into ${S.branches[b.into.bi].name} ${rel(b.into.t)}`);
+  return out;
+}
+function cardHTML(c){
+  const tags=c.refs.filter(r=>r.k==='t').map(r=>`<span class="tag">${esc(r.n)}</span>`).join('');
+  return `<button type="button" class="cc${c.p.length>1?' merge':''}${match[c.row]?'':' dim'}" data-i="${c.row}" aria-label="${esc((c.s||'Commit')+', by '+c.an+', '+rel(c.t))}">${avatar(c.an)}<span class="ct"><span class="cs">${esc(c.s||'(no message)')}</span><span class="cm">${esc(c.h.slice(0,7)+' · '+c.an+' · '+rel(c.t))}</span></span>${tags}</button>`;
+}
+function colHTML(b,i){
+  const own=S.own[i],lim=T.lim[i]||20,list=own.slice(0,lim),rest=own.length-lim;
+  const box=`<div class="bbox${b.def?' def':''}"><div class="bname"><i></i><span>${esc(b.name)}</span></div>${b.def?'<span class="badge">Default branch</span>':''}${b.kind==='merged'?'<span class="badge mg">Merged</span>':''}${branchNotes(b).map(n=>`<div class="bmeta">${esc(n)}</div>`).join('')}</div>`;
+  const body=list.length?`<div class="clist">${list.map(cardHTML).join('')}${rest>0?`<button type="button" class="cmore" data-more="${i}">Show ${Math.min(20,rest)} more (${rest} older)</button>`:''}</div>`:'';
+  return `<section class="tcol" data-br="${i}" style="--c:${b.color}">${box}${body}</section>`;
+}
+function renderTree(){
+  const live=S.branches.filter(b=>b.kind==='ref'||b.kind==='ptr').length,merged=S.branches.filter(b=>b.kind==='merged').length;
+  $('#proj').innerHTML=`<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="34" height="25" rx="5" fill="var(--pink)"/><path d="M3 14a5 5 0 0 1 5-5h9l4 4h11a5 5 0 0 1 5 5" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="14" cy="22" r="3" fill="#fff"/><circle cx="26" cy="22" r="3" fill="#fff"/><path d="M17 22h6" stroke="#fff" stroke-width="2.5"/></svg><div><b>${esc(S.name||'Your repository')}</b><span>${live} branch${live===1?'':'es'} · ${S.commits.length.toLocaleString()} commits · ${S.authors.size} contributors</span></div>`;
+  $('#tmlabel').textContent=merged?`Show ${merged} merged branch${merged===1?'':'es'}`:'No merged branches found';
+  $('#tmerged').disabled=!merged;$('#tmerged').checked=T.merged&&!!merged;
+  $('#tcols').innerHTML=treeOrder().map(({b,i})=>colHTML(b,i)).join('');
+  requestAnimationFrame(()=>{drawArrows();const sc=$('#tscroll'),d=$('#tcols .bbox.def');if(d){const r=d.getBoundingClientRect(),s=sc.getBoundingClientRect();sc.scrollLeft+=r.left+r.width/2-(s.left+s.width/2);}});
+}
+function drawArrows(){
+  const inner=$('#tinner'),svg=$('#tarrows');
+  if(!inner.offsetParent)return;
+  const ir=inner.getBoundingClientRect(),pr=$('#proj').getBoundingClientRect();
+  const W=inner.scrollWidth,H=inner.scrollHeight;
+  svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const x0=pr.left-ir.left,x1=pr.right-ir.left,cx=(x0+x1)/2,by=pr.bottom-ir.top,my=pr.top-ir.top+pr.height/2;
+  let s='';
+  for(const col of document.querySelectorAll('#tcols .tcol')){
+    const b=S.branches[+col.dataset.br],r=col.querySelector('.bbox').getBoundingClientRect();
+    const tx=r.left-ir.left+r.width/2,ty=r.top-ir.top-4;
+    let d;
+    if(tx>x0+24&&tx<x1-24)d=`M${tx} ${by}V${ty}`;
+    else{const sx=tx<cx?x0:x1;d=`M${sx} ${my}C${sx+(tx-sx)*0.7} ${my} ${tx} ${my+(ty-my)*0.35} ${tx} ${ty}`;}
+    const w=b.def?3.5:2.2;
+    s+=`<path d="${d}" stroke="${b.color}" stroke-width="${w}" ${b.kind==='merged'?'stroke-dasharray="6 6"':''}/><path d="M${tx-7} ${ty-11}L${tx} ${ty}L${tx+7} ${ty-11}" stroke="${b.color}" stroke-width="${w}"/>`;
+  }
+  svg.innerHTML=s;
+}
+function miniFiles(c){
+  if(c.files==null)return `<p class="muted">${c.loadErr?esc(c.loadErr):'Loading the changed files…'}</p>`;
+  if(!c.files.length)return `<p class="muted">${c.p.length>1?'A merge commit. Its changes are in the commits it brings in.':'No file changes recorded.'}</p>`;
+  const A=c.files.reduce((s,f)=>s+(f.a||0),0),D=c.files.reduce((s,f)=>s+(f.d||0),0);
+  const fs=[...c.files].sort((x,y)=>((y.a||0)+(y.d||0))-((x.a||0)+(x.d||0))),top=fs.slice(0,7);
+  const max=Math.max(1,...top.map(f=>(f.a||0)+(f.d||0)));
+  return `<p class="tot"><span class="a">+${A.toLocaleString()}</span> <span class="d">−${D.toLocaleString()}</span> in ${c.files.length} file${c.files.length===1?'':'s'}</p><ul class="files">${top.map(f=>{const t=(f.a||0)+(f.d||0),w=t/max*100;return `<li><div class="frow"><span class="fp"><span>${esc(f.f)}</span></span><span class="fn">${f.a==null?'<span class="muted">binary</span>':`<span class="fa">+${f.a}</span> <span class="fd">−${f.d}</span>`}</span><span class="fbar"><b style="width:${t?(f.a||0)/t*w:0}%"></b><s style="width:${t?(f.d||0)/t*w:0}%"></s></span></div></li>`;}).join('')}</ul>${fs.length>top.length?`<div class="pmore">and ${fs.length-top.length} more file${fs.length-top.length===1?'':'s'}</div>`:''}`;
+}
+function refreshFiles(c){
+  for(const el of document.querySelectorAll('[data-files]'))if(el.dataset.files===c.h)el.innerHTML=el.dataset.kind==='mini'?miniFiles(c):filesHTML(c);
+}
+const fine=matchMedia('(hover: hover) and (pointer: fine)');
+let popEl=null,popT;
+function showPop(cc){
+  const c=S.commits[+cc.dataset.i];if(!c)return;
+  const pop=$('#pop');
+  pop.innerHTML=`<div class="ph">${avatar(c.an)}<div><b>${esc(c.an)}</b><span>${esc(fmtDate(c.t)+' · '+rel(c.t))}</span></div></div><p class="ps">${esc(c.s||'(no message)')}</p><div data-files="${esc(c.h)}" data-kind="mini">${miniFiles(c)}</div><p class="pfoot">Click for full details</p>`;
+  pop.classList.add('on');
+  const r=cc.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
+  let x=r.right+14;if(x+pw>innerWidth-8)x=r.left-pw-14;if(x<8)x=Math.max(8,Math.min(innerWidth-pw-8,r.left));
+  let y=r.top-8;if(y+ph>innerHeight-8)y=innerHeight-ph-8;if(y<8)y=8;
+  pop.style.left=x+'px';pop.style.top=y+'px';
+  if(S.gh&&S.gh.live&&c.files==null)loadFiles(c);
+}
+function hidePop(){popEl=null;clearTimeout(popT);$('#pop').classList.remove('on');}
+let lastFocus=null;
+function openModal(c){
+  hidePop();
+  if(!$('#modal').classList.contains('open'))lastFocus=document.activeElement;
+  $('#mbody').innerHTML=detailHTML(c,true)+`<div class="mact"><button type="button" class="btn" data-tolist="${c.row}">Show in commit list</button></div>`;
+  $('#modal').classList.add('open');$('#modal').setAttribute('aria-hidden','false');
+  $('#modal').scrollTop=0;$('#mclose').focus();
+  if(S.gh&&S.gh.live&&c.files==null)loadFiles(c);
+}
+function closeModal(){$('#modal').classList.remove('open');$('#modal').setAttribute('aria-hidden','true');if(lastFocus&&lastFocus.isConnected)lastFocus.focus();}
+function setView(v,push){
+  if(v!=='tree'&&v!=='list')v='tree';
+  document.body.dataset.view=v;
+  $('#v-tree').setAttribute('aria-pressed',String(v==='tree'));$('#v-list').setAttribute('aria-pressed',String(v==='list'));
+  try{localStorage.setItem('gbe-view',v);}catch(e){}
+  if(push&&location.hash!=='#'+v)location.hash=v;
+  hidePop();
+  if(v==='tree')requestAnimationFrame(drawArrows);else{placeRing();$('#r'+S.sel)?.scrollIntoView({block:'nearest'});}
+}
+function setSkin(s){
+  if(s!=='white'&&s!=='ice')s='white';
+  document.documentElement.dataset.skin=s;
+  $('#s-white').setAttribute('aria-pressed',String(s==='white'));$('#s-ice').setAttribute('aria-pressed',String(s==='ice'));
+  try{localStorage.setItem('gbe-skin',s);}catch(e){}
+}
+
+/* ---------- GitHub ---------- */
+async function gh(path){
+  const h={Accept:'application/vnd.github+json'},tok=$('#gh-token').value.trim();
+  if(tok)h.Authorization='Bearer '+tok;
+  let r;
+  try{r=await fetch('https://api.github.com'+path,{headers:h});}
+  catch(e){const er=new Error('blocked');er.blocked=true;throw er;}
+  const left=r.headers.get('x-ratelimit-remaining'),reset=+r.headers.get('x-ratelimit-reset');
+  S.rate={left,reset};
+  if(!r.ok){
+    let j={};try{j=await r.json();}catch(e){}
+    const er=new Error(j.message||('GitHub answered with status '+r.status));er.status=r.status;
+    if((r.status===403||r.status===429)&&left==='0')er.rate=reset;
+    throw er;
+  }
+  return r.json();
+}
+function rateMsg(reset){
+  const t=reset?new Date(reset*1000).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):'';
+  return `GitHub's limit of requests for this hour is used up${t?`, and it resets at ${t}`:''}. An access token under Options raises the limit.`;
+}
+function toCommit(x){
+  const msg=x.commit?.message||'',nl=msg.indexOf('\n');
+  return {h:x.sha,p:(x.parents||[]).map(p=>p.sha),an:x.commit?.author?.name||x.author?.login||'',ae:'',t:Date.parse(x.commit?.author?.date||x.commit?.committer?.date)||0,refs:[],s:nl<0?msg:msg.slice(0,nl),b:nl<0?'':msg.slice(nl+1).trim(),files:null};
+}
+async function loadGH(){
+  const raw=$('#gh-repo').value.trim(),msg=$('#gh-msg');
+  $('#load-err').textContent='';
+  const m=/^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/.*)?$/.exec(raw);
+  if(!m){msg.textContent='Enter a repository as owner/repo, for example expressjs/cors.';return;}
+  const o=m[1],r=m[2],base=`/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}`;
+  const max=Math.max(1,Math.min(100,+$('#gh-max').value||15));
+  $('#gh-go').disabled=true;$('#dl-box').hidden=true;
+  const all=[];let partial='';
+  try{
+    msg.textContent=`Looking up ${o}/${r}…`;
+    const info=await gh(base);
+    const def=info.default_branch;
+    const brs=await gh(base+'/branches?per_page=100');
+    const others=brs.filter(b=>b.name!==def).slice(0,max-1);
+    let tags=[];try{tags=await gh(base+'/tags?per_page=100');}catch(e){if(e.rate)throw e;}
+    const refsBy=new Map(),addRef=(sha,ref)=>{if(!refsBy.has(sha))refsBy.set(sha,[]);refsBy.get(sha).push(ref);};
+    const plan=[{name:def,pages:3},...others.map(b=>({name:b.name,pages:1}))];
+    try{
+      for(let k=0;k<plan.length;k++){
+        const p=plan[k];
+        msg.textContent=`Loading ${p.name} (${k+1} of ${plan.length})…`;
+        for(let pg=1;pg<=p.pages;pg++){
+          const list=await gh(`${base}/commits?sha=${encodeURIComponent(p.name)}&per_page=100&page=${pg}`);
+          if(pg===1&&list[0])addRef(list[0].sha,{k:'b',n:p.name,head:p.name===def});
+          all.push(...list.map(toCommit));
+          if(list.length<100)break;
+        }
+      }
+    }catch(e){
+      if(!all.length)throw e;
+      partial=e.rate?rateMsg(e.rate)+' Only part of the repo is shown.':'Some branches could not be loaded: '+e.message;
+    }
+    for(const t of tags)addRef(t.commit.sha,{k:'t',n:t.name});
+    const byH=new Map();for(const c of all)if(!byH.has(c.h))byH.set(c.h,c);
+    for(const [sha,refs] of refsBy){const c=byH.get(sha);if(c)c.refs.push(...refs);}
+    if(brs.length>others.length+1)partial=(partial?partial+' ':'')+`Loaded ${others.length+1} of ${brs.length} branches. Raise the number under Options to see more.`;
+    build([...byH.values()],{name:`${o}/${r}`,def,gh:{o,r,live:true},partial:partial||(all.length>=300?'Older history is not loaded. The default branch shows its newest 300 commits and other branches their newest 100.':'')});
+    F={q:'',br:-1,au:'',from:'',to:'',only:false};syncInputs();
+    renderAll();
+    try{localStorage.setItem('gbe-repo',`${o}/${r}`);}catch(e){}
+    msg.textContent=`Loaded ${S.commits.length.toLocaleString()} commits from ${o}/${r}.`+(S.rate?.left?` GitHub allows ${S.rate.left} more requests this hour.`:'');
+    toggleLoader(false);
+  }catch(e){
+    if(e.blocked){
+      msg.textContent="This viewer can't reach GitHub, so loading by link works in the standalone copy, which runs in your browser. The From your computer tab works here.";
+      if(DL)$('#dl-box').hidden=false;
+    }else if(e.rate)msg.textContent=rateMsg(e.rate);
+    else if(e.status===404)msg.textContent=`GitHub couldn't find ${o}/${r}. Check the name, or add a token under Options if it's private.`;
+    else msg.textContent="The repo didn't load: "+e.message;
+  }finally{$('#gh-go').disabled=false;}
+}
+async function loadFiles(c){
+  if(c.loading)return;c.loading=true;
+  try{
+    const j=await gh(`/repos/${encodeURIComponent(S.gh.o)}/${encodeURIComponent(S.gh.r)}/commits/${c.h}`);
+    c.files=(j.files||[]).map(f=>({f:f.previous_filename&&f.status==='renamed'?`${f.previous_filename} → ${f.filename}`:f.filename,a:f.additions,d:f.deletions,patch:f.patch||''}));
+  }catch(e){c.loadErr=e.rate?rateMsg(e.rate):e.blocked?"The changed files can't be loaded in this viewer.":"The changed files didn't load: "+e.message;}
+  c.loading=false;
+  refreshFiles(c);
+}
+
+/* ---------- loading local history ---------- */
+function loadText(text,name){
+  const err=$('#load-err');err.textContent='';
+  const list=parseLog(text);
+  if(!list.length){err.textContent="That text doesn't look like the command's output. Copy the command above exactly, run it in your project folder, then load history.txt.";return;}
+  build(list,{name:name||''});
+  F={q:'',br:-1,au:'',from:'',to:'',only:false};syncInputs();
+  renderAll();toggleLoader(false);
+  $('#paste').value='';
+}
+async function readFile(file){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  let enc='utf-8';
+  if(buf[0]===0xff&&buf[1]===0xfe)enc='utf-16le';else if(buf[0]===0xfe&&buf[1]===0xff)enc='utf-16be';
+  loadText(new TextDecoder(enc).decode(buf),'');
+}
+
+/* ---------- events ---------- */
+function syncInputs(){$('#q').value=F.q;$('#au').value=F.au;$('#from').value=F.from;$('#to').value=F.to;$('#only').checked=F.only;}
+function toggleLoader(show){$('#loader').hidden=!show;$('#load-btn').setAttribute('aria-expanded',String(show));$('#load-btn').textContent=show?'Close':'Load your repo';}
+function tab(which){
+  for(const t of ['local','gh']){const on=t===which;$('#tab-'+t).setAttribute('aria-selected',String(on));$('#pane-'+t).hidden=!on;}
+}
+$('#cmd').textContent=CMD;
+$('#load-btn').addEventListener('click',()=>toggleLoader($('#loader').hidden));
+$('#tab-local').addEventListener('click',()=>tab('local'));
+$('#tab-gh').addEventListener('click',()=>tab('gh'));
+async function copy(text,btn){
+  const old=btn.textContent;
+  try{await navigator.clipboard.writeText(text);btn.textContent='Copied';}
+  catch(e){btn.textContent='Select and copy';}
+  setTimeout(()=>btn.textContent=old,1600);
+}
+$('#copy-cmd').addEventListener('click',e=>copy(CMD,e.currentTarget));
+$('#file').addEventListener('change',e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value='';});
+const drop=$('#drop');
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('over'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f)readFile(f);});
+$('#show-paste').addEventListener('click',()=>{const t=$('#paste').value;if(t.trim())loadText(t,'');else $('#load-err').textContent='Paste the output first, or drop history.txt above.';});
+$('#gh-go').addEventListener('click',loadGH);
+$('#gh-repo').addEventListener('keydown',e=>{if(e.key==='Enter')loadGH();});
+try{const last=localStorage.getItem('gbe-repo');if(last)$('#gh-repo').value=last;}catch(e){}
+
+let qt;
+$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{F.q=e.target.value;applyFilters();},120);});
+$('#au').addEventListener('change',e=>{F.au=e.target.value;applyFilters();});
+$('#from').addEventListener('change',e=>{F.from=e.target.value;applyFilters();});
+$('#to').addEventListener('change',e=>{F.to=e.target.value;applyFilters();});
+$('#only').addEventListener('change',e=>{F.only=e.target.checked;applyFilters();if(S.sel>=0)$('#r'+S.sel)?.scrollIntoView({block:'nearest'});});
+$('#clear').addEventListener('click',()=>{F={q:'',br:-1,au:'',from:'',to:'',only:false};syncInputs();applyFilters();});
+$('#chips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b)return;
+  const i=+b.dataset.br;F.br=F.br===i?-1:i;applyFilters();
+  if(F.br>=0){const t=S.branches[F.br].tip;select(t.row,true);}
+});
+$('#bars').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const x=S.buckets[+b.dataset.b],fv=isoDay(x.a),tv=isoDay(new Date(x.b.getTime()-DAY));
+  if(F.from===fv&&F.to===tv){F.from='';F.to='';}else{F.from=fv;F.to=tv;}
+  syncInputs();applyFilters();
+});
+$('#rows').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)select(+r.dataset.i,false,true);});
+$('#detail').addEventListener('click',e=>{
+  const j=e.target.closest('.jump');if(j){const c=S.byH.get(j.dataset.h);if(c)select(c.row,true);return;}
+  const cp=e.target.closest('.copy');if(cp){copy(cp.dataset.copy,cp);return;}
+  if(e.target.closest('.allfiles')){const c=S.commits[S.sel];c.allFiles=true;refreshFiles(c);return;}
+  if(e.target.closest('#dclose'))$('#detail').classList.remove('open');
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('#modal').classList.contains('open')){closeModal();return;}
+  if(e.key==='Escape'){hidePop();}
+  if(document.body.dataset.view!=='list'||$('#modal').classList.contains('open'))return;
+  if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const down=e.key==='ArrowDown'||e.key==='j',up=e.key==='ArrowUp'||e.key==='k';
+  if(e.key==='Escape'){$('#detail').classList.remove('open');return;}
+  if(!down&&!up)return;
+  e.preventDefault();
+  let i=S.sel;
+  do{i+=down?1:-1;}while(i>=0&&i<S.commits.length&&F.only&&!match[i]);
+  if(i>=0&&i<S.commits.length)select(i,true);
+});
+
+$('#v-tree').addEventListener('click',()=>setView('tree',true));
+$('#v-list').addEventListener('click',()=>setView('list',true));
+$('#s-white').addEventListener('click',()=>setSkin('white'));
+$('#s-ice').addEventListener('click',()=>setSkin('ice'));
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'||h==='list')setView(h,false);});
+$('#tmerged').addEventListener('change',e=>{T.merged=e.target.checked;renderTree();});
+$('#tcols').addEventListener('click',e=>{
+  const m=e.target.closest('.cmore');if(m){const i=+m.dataset.more;T.lim[i]=(T.lim[i]||20)+20;const col=m.closest('.tcol');col.outerHTML=colHTML(S.branches[i],i);requestAnimationFrame(drawArrows);return;}
+  const cc=e.target.closest('.cc');if(cc){const c=S.commits[+cc.dataset.i];S.sel=c.row;openModal(c);}
+});
+$('#tcols').addEventListener('mouseover',e=>{
+  if(!fine.matches)return;
+  const cc=e.target.closest('.cc');if(!cc||cc===popEl)return;
+  popEl=cc;clearTimeout(popT);popT=setTimeout(()=>{if(popEl===cc)showPop(cc);},140);
+});
+$('#tcols').addEventListener('mouseout',e=>{const cc=e.target.closest('.cc');if(cc&&!cc.contains(e.relatedTarget))hidePop();});
+$('#tcols').addEventListener('focusin',e=>{const cc=e.target.closest('.cc');if(cc&&fine.matches&&e.target.matches(':focus-visible')){popEl=cc;showPop(cc);}});
+$('#tcols').addEventListener('focusout',hidePop);
+$('#tscroll').addEventListener('scroll',hidePop,{passive:true});
+addEventListener('scroll',hidePop,{passive:true});
+$('#modal').addEventListener('click',e=>{
+  if(e.target.id==='modal'||e.target.closest('#mclose')){closeModal();return;}
+  const j=e.target.closest('.jump');if(j){const c=S.byH.get(j.dataset.h);if(c)openModal(c);return;}
+  const cp=e.target.closest('.copy');if(cp){copy(cp.dataset.copy,cp);return;}
+  if(e.target.closest('.allfiles')){const h=e.target.closest('[data-files]').dataset.files,c=S.byH.get(h);c.allFiles=true;refreshFiles(c);return;}
+  const tl=e.target.closest('[data-tolist]');if(tl){const i=+tl.dataset.tolist;closeModal();setView('list',true);select(i,true);}
+});
+$('#modal').addEventListener('keydown',e=>{
+  if(e.key!=='Tab')return;
+  const f=[...$('#modal').querySelectorAll('button,a[href],summary')].filter(x=>x.offsetParent);
+  if(!f.length)return;
+  if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f[f.length-1].focus();}
+  else if(!e.shiftKey&&document.activeElement===f[f.length-1]){e.preventDefault();f[0].focus();}
+});
+const tro=new ResizeObserver(()=>requestAnimationFrame(drawArrows));
+tro.observe($('#tinner'));
+if(!fine.matches)$('#thint').textContent='Tap a commit for its file changes and full details.';
+let lastW=innerWidth,rz;
+const ro=new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if((innerWidth<=640)!==(lastW<=640)){lastW=innerWidth;geometry();if(F.only)document.documentElement.style.setProperty('--gw','0px');drawGraph();placeRing();}lastW=innerWidth;},150);});
+ro.observe(document.body);
+addEventListener('claude:export',e=>e.detail.setRows('#rows',S.commits.map(c=>({Commit:c.h.slice(0,7),Branch:S.branches[c.bi].name,Message:c.s,Author:c.an,Date:fmtDate(c.t),'Files changed':(c.files||[]).length,Matches:match[c.row]?'yes':'no'}))));
+
+let DL=null;
+(async()=>{try{DL=await window.claude?.use?.('downloads');}catch(e){DL=null;}})();
+$('#dl').addEventListener('click',async e=>{
+  const msg=$('#gh-msg');
+  try{
+    const src=await (await fetch('index.html')).text();
+    await DL.save({filename:'git-branch-explorer.html',data:src});
+    msg.textContent='Saved. Open git-branch-explorer.html in your browser to load GitHub repos by link.';
+  }catch(er){msg.textContent=er?.code==='declined'?'The download was cancelled.':"The download didn't finish. Try again in a moment.";}
+});
+
+{let v=location.hash.slice(1),s='white';try{if(v!=='tree'&&v!=='list')v=localStorage.getItem('gbe-view')||'tree';s=localStorage.getItem('gbe-skin')||'white';}catch(e){if(v!=='list')v='tree';}setSkin(s);document.body.dataset.view=v==='list'?'list':'tree';setView(document.body.dataset.view,false);}
+// start with the bundled sample
+const sample=$('#sample-data').textContent.replace(/<\\\//g,'</');
+build(parseLog(sample),{name:'expressjs/cors',sample:true,gh:{o:'expressjs',r:'cors',live:false}});
+renderAll();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#gh-repo,#gh-max').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

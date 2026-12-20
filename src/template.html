@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Git branch explorer</title>
-<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. A second view shows the branches as coloured lanes with merge lines, beside a searchable commit list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
+<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. Branches can be sorted by last change, creation date, name or number of commits. A second view shows the branches as coloured lanes with merge lines, beside a searchable commit list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -86,6 +86,8 @@ details.opt summary{cursor:pointer;font-weight:600;min-height:32px}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:12px}
 .filters input[type=search]{flex:1 1 220px}
 .filters select{flex:0 1 200px}
+.sortl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);white-space:nowrap}
+.sortl select{color:var(--ink)}
 .filters .dt{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:14px}
 .filters input[type=date]{padding:6px 8px}
 .tog{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px}
@@ -231,9 +233,10 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
  .actl span:nth-child(2){display:none}
  .ftog{display:block;min-height:44px}
  .filters input[type=search]{flex:1 1 0}
- .filters .dt,.filters select,.filters #clear,.filters .count{display:none}
- .filters.open .dt,.filters.open select,.filters.open #clear,.filters.open .count{display:flex}
- .filters.open select{display:block;flex:1 1 100%}
+ .filters .dt,.filters #au,.filters #clear,.filters .count{display:none}
+ .filters.open .dt,.filters.open #clear,.filters.open .count{display:flex}
+ .filters.open #au{display:block;flex:1 1 100%}
+ .sortl{flex:1 1 100%}.sortl select{flex:1}
  .tbar{font-size:13px}
  .tinner{padding:20px 14px 26px}
  .proj{padding:12px 16px;margin-bottom:60px}
@@ -301,6 +304,7 @@ body[data-view=tree] .lv,body[data-view=list] .tv{display:none!important}
 <section class="band filters" id="filters" aria-label="Filters">
   <input type="search" id="q" placeholder="Search messages, files, authors or a commit id" autocomplete="off"><button type="button" class="btn ftog" id="ftog" aria-expanded="false" aria-controls="filters">Filters</button>
   <select id="au" aria-label="Author"><option value="">All authors</option></select>
+  <label class="sortl" for="bsort">Sort branches<select id="bsort"><option value="default">Default branch first</option><option value="recent">Latest change first</option><option value="stale">Oldest change first</option><option value="newest">Newest created first</option><option value="oldest">Oldest created first</option><option value="name">Name, A to Z</option><option value="namez">Name, Z to A</option><option value="commits">Most commits first</option></select></label>
   <span class="dt"><input type="date" id="from" aria-label="From date"> to <input type="date" id="to" aria-label="To date"></span>
   <label class="tog lv"><input type="checkbox" id="only"> Only matches</label>
   <button class="linkbtn" id="clear" type="button">Clear filters</button>
@@ -543,7 +547,7 @@ function renderStats(){
 }
 function renderChips(){
   const B=S.branches.map((b,i)=>({b,i})).filter(x=>x.b.kind!=='other'||x.b.n>3);
-  const order=[...B.filter(x=>x.b.kind!=='merged'),...B.filter(x=>x.b.kind==='merged')];
+  const order=[...sortList(B.filter(x=>x.b.kind!=='merged')),...sortList(B.filter(x=>x.b.kind==='merged'))];
   $('#chips').innerHTML=`<button type="button" class="chip${F.br<0?' on':''}" data-br="-1" style="--c:var(--ink)">All branches</button>`+
     order.map(({b,i})=>`<button type="button" class="chip${b.kind==='merged'?' merged':''}${F.br===i?' on':''}" data-br="${i}" style="--c:${b.color}" title="${esc(chipTitle(b))}"><i></i>${esc(b.name)}<small>${b.kind==='ptr'?'pointer':b.n}</small></button>`).join('');
 }
@@ -658,9 +662,17 @@ function avatar(n){
   let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;
   return `<span class="av" style="--a:${AV[h%AV.length]}" title="${esc(n)}" aria-hidden="true">${esc(ini)}</span>`;
 }
+let SORT='default';
+const created=b=>(b.kind==='ptr'||!b.first?b.tip:b.first).t;
+function sortList(B){
+  const by={recent:(x,y)=>y.b.tip.t-x.b.tip.t,stale:(x,y)=>x.b.tip.t-y.b.tip.t,newest:(x,y)=>created(y.b)-created(x.b),oldest:(x,y)=>created(x.b)-created(y.b),
+    name:(x,y)=>x.b.name.localeCompare(y.b.name,undefined,{numeric:true,sensitivity:'base'}),namez:(x,y)=>y.b.name.localeCompare(x.b.name,undefined,{numeric:true,sensitivity:'base'}),commits:(x,y)=>y.b.n-x.b.n||y.b.tip.t-x.b.tip.t}[SORT];
+  return by?[...B].sort(by):B;
+}
 function treeOrder(){
   const B=S.branches.map((b,i)=>({b,i})).filter(x=>x.b.kind==='ref'||x.b.kind==='ptr'||(T.merged&&x.b.kind==='merged'));
   const rank=b=>b.def?0:b.kind==='ref'?1:b.kind==='ptr'?2:3;
+  if(SORT!=='default')return sortList(B);
   B.sort((x,y)=>rank(x.b)-rank(y.b)||x.b.tip.row-y.b.tip.row);
   // default branch in the middle, the others alternating right and left
   const left=[],right=[];
@@ -671,7 +683,8 @@ function branchNotes(b){
   const out=[];
   if(b.kind==='ptr'){out.push(`Points to ${b.tip.h.slice(0,7)} on ${S.branches[b.on].name}. It has no commits of its own.`);return out;}
   const own=S.own[S.branches.indexOf(b)],people=new Set(own.map(c=>c.an)).size;
-  out.push(`${b.n} commit${b.n===1?'':'s'} by ${people} ${people===1?'person':'people'}, last ${rel(b.tip.t)}`);
+  out.push(`${b.n} commit${b.n===1?'':'s'} by ${people} ${people===1?'person':'people'}`);
+  out.push(`Started ${fmtDay(created(b))}, last change ${rel(b.tip.t)}`);
   const p=b.first&&b.first.p.length?S.byH.get(b.first.p[0]):null;
   if(p&&S.branches[p.bi]!==b)out.push(`Branched from ${S.branches[p.bi].name} at ${p.h.slice(0,7)}`);
   if(b.kind==='merged')out.push(`Merged into ${S.branches[b.into.bi].name} ${rel(b.into.t)}`);
@@ -693,7 +706,7 @@ function renderTree(){
   $('#tmlabel').textContent=merged?`Show ${merged} merged branch${merged===1?'':'es'}`:'No merged branches found';
   $('#tmerged').disabled=!merged;$('#tmerged').checked=T.merged&&!!merged;
   $('#tcols').innerHTML=treeOrder().map(({b,i})=>colHTML(b,i)).join('');
-  requestAnimationFrame(()=>{drawArrows();const sc=$('#tscroll'),d=$('#tcols .bbox.def');if(d){const r=d.getBoundingClientRect(),s=sc.getBoundingClientRect();sc.scrollLeft+=r.left+r.width/2-(s.left+s.width/2);}});
+  requestAnimationFrame(()=>{drawArrows();const sc=$('#tscroll'),d=$('#tcols .bbox.def');if(SORT!=='default'){sc.scrollLeft=0;}else if(d){const r=d.getBoundingClientRect(),s=sc.getBoundingClientRect();sc.scrollLeft+=r.left+r.width/2-(s.left+s.width/2);}});
 }
 function drawArrows(){
   const inner=$('#tinner'),svg=$('#tarrows');
@@ -941,6 +954,8 @@ $('#v-list').addEventListener('click',()=>setView('list',true));
 $('#s-white').addEventListener('click',()=>setSkin('white'));
 $('#s-ice').addEventListener('click',()=>setSkin('ice'));
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='tree'||h==='list')setView(h,false);});
+$('#bsort').addEventListener('change',e=>{SORT=e.target.value;try{localStorage.setItem('gbe-sort',SORT);}catch(er){}renderTree();renderChips();});
+try{const s0=localStorage.getItem('gbe-sort');if(s0&&$('#bsort').querySelector(`option[value="${s0}"]`)){SORT=s0;$('#bsort').value=s0;}}catch(er){}
 $('#tmerged').addEventListener('change',e=>{T.merged=e.target.checked;renderTree();});
 $('#tcols').addEventListener('click',e=>{
   const m=e.target.closest('.cmore');if(m){const i=+m.dataset.more;T.lim[i]=(T.lim[i]||20)+20;const col=m.closest('.tcol');col.outerHTML=colHTML(S.branches[i],i);requestAnimationFrame(drawArrows);return;}

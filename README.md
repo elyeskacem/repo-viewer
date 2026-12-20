@@ -6,6 +6,7 @@ A single-page web app that draws a git repository's history so it's easy to see 
 - **Commit list view:** branches as coloured lanes with merge lines, a searchable commit list and a detail panel.
 - **Themes:** White (default) and Ice.
 - **Filters:** search messages, files, authors or commit ids; filter by author, date or branch.
+- **Sort branches:** by latest or oldest change, newest or oldest created, name (A to Z or Z to A), or most commits.
 
 ## Load a repo
 

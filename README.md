@@ -4,8 +4,8 @@ A single-page web app that draws a git repository's history so it's easy to see 
 
 **Live demo:** https://elyeskacem.github.io/repo-viewer/ (opens on a sample, the public expressjs/cors repo).
 
-- **Branch tree view (default):** the project centred on screen at the top, a box for each branch (the default branch outlined), and each branch's commits listed below it. Hover a commit to preview its file changes; click it for full details.
-- **Commit list panel:** opens docked at the bottom of the screen with the Show commit list button: branches as coloured lanes with merge lines, a searchable commit list and a detail panel.
+- **Full-screen branch tree:** the project centred at the top, a box for each branch (the default branch outlined) and each branch's commits listed below it. Drag with the mouse to move around, and double-click the background or press Center to come back. Hover a commit to preview its file changes; click it for full details.
+- **Bottom panels:** tabs at the bottom left slide up two black panels. Explorer holds the repo name, loading, stats, filters and branch sorting. Commit list shows branches as coloured lanes with merge lines, a searchable commit list and a detail panel. Both are hidden by default.
 - **Themes:** White (default) and Ice.
 - **Filters:** search messages, files, authors or commit ids; filter by author, date or branch.
 - **Sort branches:** by latest or oldest change, newest or oldest created, name (A to Z or Z to A), or most commits.
@@ -30,6 +30,6 @@ git log --all --date-order --numstat --format="@@C %H%n%P%n%an%n%ae%n%aI%n%D%n%s
 ## Screenshots
 
 ![Branch tree](docs/screenshots/1-branch-tree.png)
-![Hover preview](docs/screenshots/2-hover-preview.png)
-![Details window](docs/screenshots/3-details-window.png)
-![Commit list](docs/screenshots/4-commit-list.png)
+![Explorer panel](docs/screenshots/2-explorer-panel.png)
+![Commit list panel](docs/screenshots/3-commit-list-panel.png)
+![Phone](docs/screenshots/4-phone.png)

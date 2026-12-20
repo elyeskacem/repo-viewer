@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Git branch explorer</title>
-<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. Branches can be sorted by last change, creation date, name or number of commits. The tree fills the screen and can be dragged with the mouse; an Explorer panel and a Commit list panel slide up from tabs at the bottom left and can be resized by dragging their top edge. The commit list shows the branches as coloured lanes with merge lines, beside a searchable list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
+<meta name="claude:search" content="A git history viewer that draws a repository as a tree: the project at the top, a box for each branch with its commits listed below, hover previews of file changes and a details window per commit. Branches can be sorted by last change, creation date, name or number of commits. The tree fills the screen and can be dragged with the mouse; an Explorer panel and a Commit list panel slide up from tabs at the bottom left and can be resized by dragging their top edge. Zoom buttons on the right scale the tree in and out. The commit list shows the branches as coloured lanes with merge lines, beside a searchable list and a detail panel showing each commit's author, date, message and changed files. Load history by pasting git log output from your own computer or by entering a public GitHub repository. Similar to a git graph, commit tree or branch visualizer like those in desktop git clients.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
@@ -165,7 +165,16 @@ html,body{height:100%;overflow:hidden}
 .canvas .tscroll::-webkit-scrollbar{display:none}
 .canvas .tscroll.grabbing{cursor:grabbing;user-select:none}
 .canvas .tscroll.grabbing .cc{cursor:grabbing}
-.canvas .tinner{padding:22vh 45vw 75vh;min-height:100%}
+.canvas .tinner{padding:22vh 45vw 75vh;min-height:100vh;min-width:100vw;transform-origin:0 0}
+.tzoom{position:relative}
+.zoomc{position:fixed;right:16px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:2px;padding:5px;background:#fff;border:1.5px solid #121826;border-radius:18px;box-shadow:0 10px 30px rgba(18,24,38,.12)}
+.zoomc button{width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#121826;display:grid;place-items:center;font:600 12px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.zoomc button:hover{background:#f2f4f7}
+.zoomc button:active{background:#e6e9ee}
+.zoomc button:disabled{opacity:.3;cursor:default;background:transparent}
+.zoomc #z-lvl{height:30px;border-radius:9px;color:#5b6474}
+.zoomc #z-lvl:hover{color:#121826}
+.zsep{height:1.5px;margin:3px 6px;background:#e3e7ed;border-radius:1px}
 .fab{position:fixed;top:16px;right:16px;z-index:5;min-height:40px;padding:0 16px;border-radius:999px;border:0;background:#0b0b0d;color:#fff;font-weight:600;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .fab:hover{background:#26262b}
 .drawer{position:fixed;left:12px;right:12px;bottom:0;z-index:30;color-scheme:light;
@@ -300,8 +309,15 @@ html,body{height:100%;overflow:hidden}
 </head>
 <body>
 <main class="canvas" aria-label="Branch tree">
-<div class="tscroll" id="tscroll"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div>
+<div class="tscroll" id="tscroll"><div class="tzoom" id="tzoom"><div class="tinner" id="tinner"><svg id="tarrows" aria-hidden="true"></svg><div class="proj" id="proj"></div><div class="tcols" id="tcols"></div></div></div></div>
 <button type="button" class="fab" id="center2" title="Center the project">Center</button>
+<div class="zoomc" role="group" aria-label="Zoom">
+  <button type="button" id="z-in" aria-label="Zoom in" title="Zoom in (+)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3.5v11M3.5 9h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <button type="button" id="z-lvl" aria-label="Reset zoom to 100%" title="Reset to 100% (0)">100%</button>
+  <button type="button" id="z-out" aria-label="Zoom out" title="Zoom out (-)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 9h11" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  <span class="zsep" aria-hidden="true"></span>
+  <button type="button" id="z-fit" aria-label="Fit the whole tree on screen" title="Fit to screen"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 7V4.5A1.5 1.5 0 0 1 4.5 3H7M11 3h2.5A1.5 1.5 0 0 1 15 4.5V7M15 11v2.5a1.5 1.5 0 0 1-1.5 1.5H11M7 15H4.5A1.5 1.5 0 0 1 3 13.5V11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+</div>
 </main>
 
 <div class="drawer" id="drawer" data-pane="explorer">
@@ -368,7 +384,7 @@ html,body{height:100%;overflow:hidden}
   <button class="linkbtn" id="clear" type="button">Clear filters</button>
   <span class="count" id="count" role="status"></span>
 </section>
-<div class="tbar band"><button type="button" class="tbtn" id="center">Center the project</button><span id="thint">Hover a commit to see its file changes. Click it for full details.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
+<div class="tbar band"><button type="button" class="tbtn" id="center">Center the project</button><span id="thint">Hover a commit to see its file changes. Click it for full details. Zoom with the buttons on the right, Ctrl + scroll, or the + and - keys.</span><label class="tog"><input type="checkbox" id="tmerged"> <span id="tmlabel">Show merged branches</span></label></div>
   </section>
   <section class="dpane" id="p-list" role="tabpanel" aria-label="Commit list">
 <div class="dockbar"><nav class="chips" id="chips" aria-label="Branches"></nav><label class="tog"><input type="checkbox" id="only"> Only matches</label><button type="button" class="dockx" id="dockx">Hide</button></div>
@@ -4592,11 +4608,30 @@ function renderTree(){
   $('#tmlabel').textContent=merged?`Show ${merged} merged branch${merged===1?'':'es'}`:'No merged branches found';
   $('#tmerged').disabled=!merged;$('#tmerged').checked=T.merged&&!!merged;
   $('#tcols').innerHTML=treeOrder().map(({b,i})=>colHTML(b,i)).join('');
-  requestAnimationFrame(()=>{drawArrows();centerProject(false);});
+  requestAnimationFrame(()=>{sizeZoom();drawArrows();centerProject(false);});
+}
+let Z=1;
+function sizeZoom(){const inner=$('#tinner'),zw=$('#tzoom');zw.style.width=inner.offsetWidth*Z+'px';zw.style.height=inner.offsetHeight*Z+'px';}
+function applyZoom(z,ax,ay){
+  const sc=$('#tscroll');
+  z=Math.max(.25,Math.min(2,Math.round(z*100)/100));
+  if(ax==null){ax=sc.clientWidth/2;ay=sc.clientHeight/2;}
+  const cx=(sc.scrollLeft+ax)/Z,cy=(sc.scrollTop+ay)/Z;
+  Z=z;$('#tinner').style.transform=Z===1?'':`scale(${Z})`;sizeZoom();
+  sc.scrollLeft=cx*Z-ax;sc.scrollTop=cy*Z-ay;
+  $('#z-lvl').textContent=Math.round(Z*100)+'%';
+  $('#z-in').disabled=Z>=2;$('#z-out').disabled=Z<=.25;
+  hidePop();
+}
+function fitZoom(){
+  const sc=$('#tscroll'),cols=$('#tcols'),pj=$('#proj');
+  const w=Math.max(cols.offsetWidth,pj.offsetWidth)+80,h=cols.offsetTop+cols.offsetHeight-pj.offsetTop+80;
+  applyZoom(Math.min(1,(sc.clientWidth-140)/w,(sc.clientHeight-80)/h));
+  centerProject(false);
 }
 function centerProject(smooth){
   const sc=$('#tscroll'),pj=$('#proj');
-  const x=pj.offsetLeft+pj.offsetWidth/2-sc.clientWidth/2,y=pj.offsetTop-sc.clientHeight*0.2;
+  const x=(pj.offsetLeft+pj.offsetWidth/2)*Z-sc.clientWidth/2,y=pj.offsetTop*Z-sc.clientHeight*0.2;
   sc.scrollTo({left:Math.max(0,x),top:Math.max(0,y),behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'auto'});
 }
 function drawArrows(){
@@ -4606,11 +4641,11 @@ function drawArrows(){
   svg.setAttribute('width',0);svg.setAttribute('height',0);
   const W=inner.scrollWidth,H=inner.scrollHeight;
   svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
-  const x0=pr.left-ir.left,x1=pr.right-ir.left,cx=(x0+x1)/2,by=pr.bottom-ir.top,my=pr.top-ir.top+pr.height/2;
+  const k=1/Z,x0=(pr.left-ir.left)*k,x1=(pr.right-ir.left)*k,cx=(x0+x1)/2,by=(pr.bottom-ir.top)*k,my=(pr.top-ir.top+pr.height/2)*k;
   let s='';
   for(const col of document.querySelectorAll('#tcols .tcol')){
     const b=S.branches[+col.dataset.br],r=col.querySelector('.bbox').getBoundingClientRect();
-    const tx=r.left-ir.left+r.width/2,ty=r.top-ir.top-4;
+    const tx=(r.left-ir.left+r.width/2)*k,ty=(r.top-ir.top)*k-4;
     let d;
     if(tx>x0+24&&tx<x1-24)d=`M${tx} ${by}V${ty}`;
     else{const sx=tx<cx?x0:x1;d=`M${sx} ${my}C${sx+(tx-sx)*0.7} ${my} ${tx} ${my+(ty-my)*0.35} ${tx} ${ty}`;}
@@ -4848,6 +4883,11 @@ $('#detail').addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('#modal').classList.contains('open')){closeModal();return;}
   if(e.key==='Escape'){hidePop();if(document.body.dataset.view!=='tree'&&!(innerWidth<=960&&$('#detail').classList.contains('open'))&&!e.target.closest('input,textarea,select')){setView('tree',true);return;}}
+  if(!e.target.closest('input,textarea,select')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!$('#modal').classList.contains('open')){
+    if(e.key==='+'||e.key==='='){applyZoom(Z*1.2);return;}
+    if(e.key==='-'||e.key==='_'){applyZoom(Z/1.2);return;}
+    if(e.key==='0'){applyZoom(1);return;}
+  }
   if(document.body.dataset.view!=='list'||$('#modal').classList.contains('open'))return;
   if(e.target.closest('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return;
   const down=e.key==='ArrowDown'||e.key==='j',up=e.key==='ArrowUp'||e.key==='k';
@@ -4862,6 +4902,16 @@ document.addEventListener('keydown',e=>{
 $('#t-exp').addEventListener('click',()=>setView(document.body.dataset.view==='explorer'?'tree':'explorer',true));
 $('#t-list').addEventListener('click',()=>setView(document.body.dataset.view==='list'?'tree':'list',true));
 $('#center2').addEventListener('click',()=>centerProject(true));
+$('#z-in').addEventListener('click',()=>applyZoom(Z*1.2));
+$('#z-out').addEventListener('click',()=>applyZoom(Z/1.2));
+$('#z-lvl').addEventListener('click',()=>applyZoom(1));
+$('#z-fit').addEventListener('click',fitZoom);
+$('#tscroll').addEventListener('wheel',e=>{
+  if(!(e.ctrlKey||e.metaKey))return;
+  e.preventDefault();
+  const r=$('#tscroll').getBoundingClientRect();
+  applyZoom(Z*Math.exp(-e.deltaY*.0025),e.clientX-r.left,e.clientY-r.top);
+},{passive:false});
 const dro=new ResizeObserver(()=>drawOutline());dro.observe($('#drawer'));
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(drawOutline);
 {
@@ -4946,9 +4996,9 @@ $('#modal').addEventListener('keydown',e=>{
   if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f[f.length-1].focus();}
   else if(!e.shiftKey&&document.activeElement===f[f.length-1]){e.preventDefault();f[0].focus();}
 });
-const tro=new ResizeObserver(()=>requestAnimationFrame(drawArrows));
+const tro=new ResizeObserver(()=>requestAnimationFrame(()=>{sizeZoom();drawArrows();}));
 tro.observe($('#tinner'));
-if(!fine.matches)$('#thint').textContent='Tap a commit for its file changes and full details.';
+if(!fine.matches)$('#thint').textContent='Tap a commit for its file changes and full details. Zoom with the buttons on the right.';
 let lastW=innerWidth,rz;
 const ro=new ResizeObserver(()=>{clearTimeout(rz);rz=setTimeout(()=>{if((innerWidth<=640)!==(lastW<=640)){lastW=innerWidth;geometry();if(F.only)document.documentElement.style.setProperty('--gw','0px');drawGraph();placeRing();}lastW=innerWidth;},150);});
 ro.observe(document.body);

@@ -2,6 +2,8 @@
 
 A single-page web app that draws a git repository's history so it's easy to see how the project changed.
 
+**Live demo:** https://elyeskacem.github.io/repo-viewer/ (opens on a sample, the public expressjs/cors repo).
+
 - **Branch tree view (default):** the project centred on screen at the top, a box for each branch (the default branch outlined), and each branch's commits listed below it. Hover a commit to preview its file changes; click it for full details.
 - **Commit list panel:** opens docked at the bottom of the screen with the Show commit list button: branches as coloured lanes with merge lines, a searchable commit list and a detail panel.
 - **Themes:** White (default) and Ice.
@@ -16,7 +18,7 @@ A single-page web app that draws a git repository's history so it's easy to see 
 git log --all --date-order --numstat --format="@@C %H%n%P%n%an%n%ae%n%aI%n%D%n%s%n%b@@E" > history.txt
 ```
 
-**From GitHub:** enter `owner/repo` on the GitHub tab. This needs the page to be opened directly in a browser (for example `index.html` from this repo), because some embedded viewers block calls to the GitHub API. Without a token GitHub allows 60 requests an hour.
+**From GitHub:** enter `owner/repo` on the GitHub tab. This works on the live demo and when you open `index.html` directly in a browser; some embedded viewers block calls to the GitHub API. Without a token GitHub allows 60 requests an hour.
 
 ## Files
 
